@@ -63,6 +63,9 @@
     img {
       width: 36vw;
     }
+    .kanan-bawah {
+      width: 32vw;
+    }
     .kanan-atas,
     .kiri-bawah {
       display: none;
