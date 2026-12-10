@@ -1,6 +1,6 @@
 <script>
   import { guestName } from './lib/guest.js'
-  import { startMusic, toggleMusic } from './lib/music.js'
+  import { prepareMusic, playMusic, toggleMusic } from './lib/music.js'
   import Cover from './lib/Cover.svelte'
   import Couple from './lib/Couple.svelte'
   import Verse from './lib/Verse.svelte'
@@ -28,13 +28,17 @@
     scrollTo(0, 0)
   })
 
+  $effect(() => {
+    const host = document.createElement('div')
+    ytWrap.append(host)
+    prepareMusic(host, (s) => (music = s))
+  })
+
   function open() {
     if (opened) return
     opened = true
     document.documentElement.classList.remove('locked')
-    const host = document.createElement('div')
-    ytWrap.append(host)
-    startMusic(host, (s) => (music = s))
+    playMusic()
     // Bila YouTube tidak bisa dimuat (offline, diblokir), jangan tampilkan tombol yang tidak berfungsi.
     setTimeout(() => music === 'off' && (music = 'error'), 10000)
   }
@@ -60,7 +64,7 @@
   <Closing />
 </main>
 
-{#if music === 'playing' || music === 'paused'}
+{#if opened && (music === 'playing' || music === 'paused')}
   <MusicButton state={music} ontoggle={toggleMusic} />
 {/if}
 
