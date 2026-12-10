@@ -29,7 +29,6 @@
       <li
         class:wide={g.wide}
         class:tall={g.tall}
-        class:short={g.short}
         style:--c={g.c}
         style:--r={g.r}
       >
@@ -61,7 +60,7 @@
 
 <style>
   h2 {
-    font-size: clamp(2.9rem, 11vw, 6.4rem);
+    font-size: clamp(2.5rem, 9.5vw, 5rem);
     margin-bottom: clamp(2rem, 6vw, 4rem);
     text-align: right;
   }
@@ -87,9 +86,6 @@
   }
   li.tall {
     grid-row: span 3;
-  }
-  li.short {
-    grid-row: span 1;
   }
 
   li button {
@@ -120,8 +116,7 @@
     }
     li,
     li.wide,
-    li.tall,
-    li.short {
+    li.tall {
       grid-column: span var(--c);
       grid-row: span var(--r);
     }

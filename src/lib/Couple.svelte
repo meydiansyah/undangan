@@ -59,7 +59,7 @@
   }
 
   .arch {
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 3 / 5;
     overflow: hidden;
     border-radius: 999px 999px 0 0;
     background: color-mix(in srgb, var(--maroon) 12%, var(--ivory));

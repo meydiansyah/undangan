@@ -2,7 +2,6 @@
   import { gsap } from 'gsap'
   import { couple, events } from './config.js'
   import { KAWUNG_CSS, PUCUK_REBUNG_CSS, SONGKET_CSS } from './ornaments.js'
-  import Siluet from './Siluet.svelte'
 
   let { guest, opened, reduced, onopen } = $props()
 
@@ -34,10 +33,6 @@
     </div>
   {/if}
 
-  <div class="latar" class:up={opened || reduced} aria-hidden="true">
-    <div class="besar"><Siluet kind="rumah" /></div>
-    <div class="kecil"><Siluet kind="rangkiang" /></div>
-  </div>
   <div class="slot">
   <div class="plate">
     <p class="we display">Undangan Pernikahan</p>
@@ -90,11 +85,6 @@
     /* Panel sampul boleh lebih lebar dari konten section lain: jarak tepinya lebih kecil dari --pad. */
     padding: 3rem clamp(0.9rem, 4.5vw, 2.5rem) 4rem;
   }
-  .cover:not(.closed) .slot {
-    /* Ruang di bawah panel untuk rumah gadang dan rangkiang: setinggi rumah (40% lebar wadah)
-       ditambah jarak dari panel, jadi tidak ada yang bertumpuk. */
-    padding-bottom: calc(min(100vw, 760px) * 0.4 + 4rem);
-  }
   .closed .slot {
     height: 100%;
     overflow-y: auto;
@@ -120,44 +110,6 @@
     padding-block: 2.5rem 1.5rem;
     margin-block: -1.5rem -1rem;
     background: linear-gradient(to top, var(--plate) 65%, transparent);
-  }
-
-  /* Aksen: satu rumah gadang besar dan satu rangkiang kecil, berdiri di ruang kosong di bawah panel.
-     Isi senada dengan marun, tepi emas tipis. Naik saat tirai terbelah. */
-  .latar {
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    z-index: 1;
-    width: min(100%, 760px);
-    height: 100%;
-    translate: -50% 0;
-    --tone: #2a0707;
-    opacity: 0;
-  }
-  .latar > div {
-    position: absolute;
-    bottom: 0;
-    translate: 0 12%;
-  }
-  .besar {
-    right: 7%;
-    width: 62%;
-  }
-  .kecil {
-    left: 9%;
-    width: 15%;
-  }
-  .latar.up {
-    opacity: 1;
-    transition: opacity 1.8s ease 0.4s;
-  }
-  .latar.up > div {
-    translate: 0;
-    transition: translate 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.4s;
-  }
-  .latar.up .kecil {
-    transition-delay: 0.7s;
   }
 
   .tirai {

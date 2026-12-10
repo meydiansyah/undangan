@@ -1,7 +1,6 @@
 <script>
   import { events } from './config.js'
   import { PUCUK_REBUNG_CSS, PARANG_CSS } from './ornaments.js'
-  import Siluet from './Siluet.svelte'
 
   const target = new Date(events.countdownTo).getTime()
   const end = new Date(events.endsAt).getTime()
@@ -49,32 +48,46 @@
   <div class="days">
     {#each list as e, i}
       <article class="day" class:second={i === 1}>
-        {#if i === 1}
-          <div class="gunungan" aria-hidden="true"><Siluet kind="gunungan" /></div>
-        {/if}
         <p class="num display" aria-hidden="true">{e.date}</p>
         <div class="info">
           <h3 class="display">{e.name}</h3>
           <p>{e.day}, {e.date} {e.month}</p>
           <p>{e.time}</p>
-          <a class="btn ghost" href={e.maps} target="_blank" rel="noopener noreferrer">
-            Buka Lokasi di Google Maps
-          </a>
         </div>
       </article>
     {/each}
   </div>
 
+  <img
+    class="adegan"
+    src="/img/aksen/aksen-belakang.webp"
+    alt="Gunungan Jawa berisi rumah gadang Minangkabau, didampingi wayang"
+    width="1290"
+    height="1150"
+    loading="lazy"
+  />
+  <img class="adegan depan" src="/img/aksen/aksen-depan.webp" alt="" width="1290" height="1150" />
 </section>
 
 <style>
-  /* Gunungan Jawa mengisi ruang kosong di sisi kiri hari kedua (kontennya rata kanan). */
-  .gunungan {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: clamp(92px, 15vw, 170px);
-    --tone: #2e0909;
+  .event {
+    padding-bottom: 0;
+  }
+  /* Ilustrasi Jawa-Minang menutup section, melebar sampai tepi layar. */
+  .adegan {
+    --lebar: min(40rem, 100% + 2 * var(--pad));
+    width: var(--lebar);
+    max-width: none;
+    height: auto;
+    margin: clamp(2.5rem, 8vw, 4rem) 0 0 calc(50% - var(--lebar) / 2);
+  }
+  /* Lapisan depan (wayang, daun, gandum) menempel di bawah layar selama section ini,
+     lalu berlabuh tepat di atas lapisan belakang di ujung section. */
+  .depan {
+    position: sticky;
+    bottom: 0;
+    margin-top: calc(var(--lebar) * -1150 / 1290);
+    pointer-events: none;
   }
   .rebung {
     position: absolute;
@@ -85,6 +98,7 @@
   h2 {
     font-size: clamp(2.9rem, 11vw, 6.4rem);
     margin-bottom: clamp(2rem, 5vw, 3rem);
+    text-align: center;
   }
 
   .count {
@@ -92,13 +106,13 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.5rem;
     max-width: 30rem;
-    margin-bottom: clamp(4rem, 10vw, 7rem);
+    margin: 0 auto clamp(3.5rem, 9vw, 6rem);
     border-block: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
     padding-block: 1rem;
   }
   .count div {
     display: grid;
-    justify-items: start;
+    justify-items: center;
   }
   .count b {
     font-size: clamp(2.5rem, 10vw, 3.8rem);
@@ -113,7 +127,8 @@
     font-family: var(--display);
     font-size: 1.6rem;
     max-width: 24rem;
-    margin-bottom: clamp(4rem, 10vw, 7rem);
+    margin: 0 auto clamp(3.5rem, 9vw, 6rem);
+    text-align: center;
   }
 
   .days {
@@ -152,9 +167,6 @@
     font-weight: 600;
     font-style: italic;
     margin-bottom: 0.3rem;
-  }
-  .info .btn {
-    margin-top: 1rem;
   }
 
   @media (max-width: 520px) {

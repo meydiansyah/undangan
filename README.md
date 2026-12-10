@@ -41,3 +41,8 @@ If you have state that's important to retain within a component, consider creati
 import { writable } from 'svelte/store'
 export default writable(0)
 ```
+
+## Kredit gambar
+
+- Wayang di `public/img/aksen/`: koleksi Tropenmuseum (TMnr 4670-3) via Wikimedia Commons, CC BY-SA 3.0, latar dihapus dan diwarnai ulang.
+- Gunungan (CC0) dan rumah gadang PDIKM Padang Panjang (domain publik), keduanya via Wikimedia Commons.

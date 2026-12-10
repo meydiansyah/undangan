@@ -12,20 +12,21 @@ export const couple = {
   bridePerson: {
     name: 'Putri Tsania Khoirini, Str.Kes',
     parents: 'Putri kedua dari Bapak Khoeron, SKM dan Ibu May Dia Wati',
-    photo: img('foto_wanita_16467381796832288.webp'),
-    pos: '62% 40%',
+    photo: img('galery_1646738_38897f682142bf3a.webp'),
+    pos: '50% 50%',
   },
   groomPerson: {
     name: 'Riski Meydiansyah, S.Kom',
     parents: 'Putra ketiga dari Bapak Suwanto, SIP dan Ibu Syafnidar',
-    photo: img('galery_1646738_4ccb042d60735edd.webp'),
-    pos: '30% 30%',
+    photo: img('galery_1646738_fdaa438711a2e3d2.webp'),
+    pos: '50% 50%',
   },
 }
 
 export const verse = {
   arab: 'وَمِنْ اٰيٰتِهٖٓ اَنْ خَلَقَ لَكُمْ مِّنْ اَنْفُسِكُمْ اَزْوَاجًا لِّتَسْكُنُوْٓا اِلَيْهَا وَجَعَلَ بَيْنَكُمْ مَّوَدَّةً وَّرَحْمَةًۗ اِنَّ فِيْ ذٰلِكَ لَاٰيٰتٍ لِّقَوْمٍ يَّتَفَكَّرُوْنَ',
-  id: 'Di antara tanda-tanda (kebesaran)-Nya ialah bahwa Dia menciptakan pasangan-pasangan untukmu dari (jenis) dirimu sendiri agar kamu merasa tenteram kepadanya. Dia menjadikan di antaramu rasa cinta dan kasih sayang. Sesungguhnya pada yang demikian itu benar-benar terdapat tanda-tanda (kebesaran Allah) bagi kaum yang berpikir.',
+  // \u00ad = titik penggalan kata; tidak terlihat kecuali saat kata dipenggal di ujung baris.
+  id: 'Di antara tan\u00adda-tan\u00adda (ke\u00adbe\u00adsar\u00adan)-Nya ialah bahwa Dia men\u00adcip\u00adta\u00adkan pa\u00adsang\u00adan-pa\u00adsang\u00adan un\u00adtuk\u00admu dari (jenis) dirimu sen\u00addi\u00adri agar kamu merasa ten\u00adte\u00adram ke\u00adpa\u00adda\u00adnya. Dia men\u00adja\u00addi\u00adkan di an\u00adta\u00adra\u00admu rasa cinta dan kasih sa\u00adyang. Se\u00adsung\u00adguh\u00adnya pada yang de\u00admi\u00adki\u00adan itu be\u00adnar-be\u00adnar ter\u00adda\u00adpat tan\u00adda-tan\u00adda (ke\u00adbe\u00adsar\u00adan Allah) bagi kaum yang ber\u00adpi\u00adkir.',
   source: 'QS. Ar-Rum ayat 21',
 }
 
@@ -42,15 +43,13 @@ export const story = {
 export const gallery = [
   { f: 'galery_1646738_143778edf9a04d4c.webp', c: 3, r: 3, wide: true, tall: true, pos: '50% 30%' },
   { f: 'galery_1646738_3e57ae4841ee443f.webp', c: 3, r: 2, wide: true, pos: '50% 40%' },
-  { f: 'galery_1646738_2e1a1f686a3e464e.webp', c: 3, r: 1, wide: true, pos: '50% 50%', short: true },
-  { f: 'galery_1646738_38897f682142bf3a.webp', c: 2, r: 3, pos: '50% 35%' },
-  { f: 'galery_1646738_6ea2914cfd22a26e.webp', c: 2, r: 3, pos: '50% 35%' },
-  { f: 'galery_1646738_fdaa438711a2e3d2.webp', c: 2, r: 3, pos: '50% 35%' },
+  { f: 'galery_1646738_2e1a1f686a3e464e.webp', c: 3, r: 2, wide: true, pos: '58% 68%' },
+  { f: 'galery_1646738_6ea2914cfd22a26e.webp', c: 6, r: 3, pos: '50% 35%' },
   { f: 'galery_1646738_b774607640128c35.webp', c: 4, r: 2, wide: true, pos: '50% 35%' },
   { f: 'sampul_16467381796832146.jpeg', c: 2, r: 2, pos: '50% 30%' },
   { f: 'galery_1646738_8a452bba1f00b9bf.webp', c: 3, r: 2, wide: true, pos: '50% 40%' },
   { f: 'galery_1646738_e143d20a9a23e3f4.webp', c: 3, r: 2, wide: true, pos: '45% 45%' },
-].map((g, i) => ({ ...g, src: img(g.f), alt: `Foto Nia dan Riski, ${i + 1} dari 10` }))
+].map((g, i, all) => ({ ...g, src: img(g.f), alt: `Foto Nia dan Riski, ${i + 1} dari ${all.length}` }))
 
 export const events = {
   place: 'Rumah Mempelai Wanita, Simpang 4 belakang Bank Nagari, Pasia Tiku',

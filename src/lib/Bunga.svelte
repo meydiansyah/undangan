@@ -2,9 +2,19 @@
   // Rangkaian bunga di empat sudut layar, tetap di tempat saat halaman bergulir.
   // Aset dari tema undangan referensi (sudahnikah/indoinvite, media 1734939*), 176 x 176 px.
   const sudut = ['kiri-atas', 'kanan-atas', 'kiri-bawah', 'kanan-bawah']
+
+  // Section Save The Date punya hiasan bawahnya sendiri, jadi bunga bawah digeser keluar layar.
+  let diAcara = $state(false)
+  $effect(() => {
+    const io = new IntersectionObserver(([e]) => (diAcara = e.isIntersecting), {
+      rootMargin: '-70% 0px 0px 0px',
+    })
+    io.observe(document.getElementById('acara'))
+    return () => io.disconnect()
+  })
 </script>
 
-<div class="bunga" aria-hidden="true">
+<div class="bunga" class:di-acara={diAcara} aria-hidden="true">
   {#each sudut as s}
     <img class={s} src="/img/bunga/{s}.webp" alt="" width="176" height="176" decoding="async" />
   {/each}
@@ -39,6 +49,14 @@
   .kanan-bawah {
     bottom: 0;
     right: 0;
+  }
+  .kiri-bawah,
+  .kanan-bawah {
+    transition: translate 0.5s ease;
+  }
+  .di-acara .kiri-bawah,
+  .di-acara .kanan-bawah {
+    translate: 0 105%;
   }
   /* Di HP cukup sepasang diagonal yang lebih kecil, supaya tepi layar tidak sesak dan teks tidak tertimpa. */
   @media (max-width: 640px) {

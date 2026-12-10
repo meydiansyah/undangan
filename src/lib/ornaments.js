@@ -87,43 +87,9 @@ export const PARANG_BRASS_CSS = toBrass(PARANG_CSS).replace("opacity='0.16'", "o
 // Lajur songket tegak: rantai berlian di antara dua garis tepi, ubin 32 x 48 (skala mengikuti lebar elemen).
 export const LAJUR_CSS = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='48' viewBox='0 0 32 48'%3E%3Cg fill='none' stroke='${GOLD}' stroke-width='1' opacity='0.7'%3E%3Cpath d='M2 0V48M30 0V48'/%3E%3Cpath d='M16 5L27 24L16 43L5 24Z'/%3E%3C/g%3E%3Cpath d='M16 11L22 24L16 37L10 24Z' fill='${GOLD}' opacity='0.8'/%3E%3C/svg%3E")`
 
-// Siluet aksen latar. fill diisi dengan fill-rule evenodd (subpath di dalam menjadi lubang: jendela, pintu).
-// cut adalah garis pemisah (lis atap, pohon hayat) yang digambar dengan warna latar.
+// Siluet aksen latar. fill diisi dengan fill-rule evenodd (subpath di dalam menjadi lubang).
+// cut adalah garis detail (pohon hayat), digambar emas tipis.
 export const SILUET = {
-  rumah: {
-    vb: '0 0 400 250',
-    fill:
-      // Atap: empat gonjong runcing (leher tipis di ujung), pelana melengkung dalam di antaranya.
-      'M8 6 L16 28 C26 46 46 72 78 74 C104 76 120 58 125 28 L128 2 L131 28 ' +
-      'C138 58 162 66 200 66 C238 66 262 58 269 28 L272 2 L275 28 ' +
-      'C280 58 296 76 322 74 C354 72 374 46 384 28 L392 6 ' +
-      'L388 32 C380 66 366 98 344 112 C260 118 140 118 56 112 C34 98 20 66 12 32 Z ' +
-      // Badan melebar ke atas.
-      'M60 116 L340 116 L322 190 L78 190 Z ' +
-      'M92 132 h16 v30 h-16 Z M122 132 h16 v30 h-16 Z M152 132 h16 v30 h-16 Z ' +
-      'M232 132 h16 v30 h-16 Z M262 132 h16 v30 h-16 Z M292 132 h16 v30 h-16 Z ' +
-      'M188 130 h24 v46 h-24 Z ' +
-      'M70 192 H330 V200 H70 Z ' +
-      'M84 200 h6 v36 h-6 Z M116 200 h6 v36 h-6 Z M148 200 h6 v36 h-6 Z M246 200 h6 v36 h-6 Z M278 200 h6 v36 h-6 Z M310 200 h6 v36 h-6 Z ' +
-      'M184 200 H216 L226 236 H174 Z ' +
-      'M24 236 H376 V240 H24 Z',
-    cut:
-      'M22 46 C34 70 54 86 80 87 C104 88 119 72 126 50 M130 50 C138 72 164 79 200 79 C236 79 262 72 270 50 M274 50 C281 72 296 88 320 87 C346 86 366 70 378 46 ' +
-      'M70 170 H330 M178 212 H222 M176 224 H224',
-  },
-
-  rangkiang: {
-    vb: '0 0 120 170',
-    fill:
-      'M6 4 L12 24 C24 42 40 52 60 52 C80 52 96 42 108 24 L114 4 L110 28 C104 50 96 66 88 74 H32 C24 66 16 50 10 28 Z ' +
-      'M30 78 H90 L82 124 H38 Z ' +
-      'M56 92 L62 100 L56 108 L50 100 Z ' +
-      'M36 126 H84 V131 H36 Z ' +
-      'M40 131 h5 v29 h-5 Z M58 131 h5 v29 h-5 Z M75 131 h5 v29 h-5 Z ' +
-      'M24 160 H96 V163 H24 Z',
-    cut: 'M18 38 C30 54 44 62 60 62 C76 62 90 54 102 38 M34 116 H86',
-  },
-
   gunungan: {
     vb: '0 0 200 300',
     fill:

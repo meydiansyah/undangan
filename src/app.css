@@ -178,3 +178,32 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Desktop: undangan ditampilkan dalam bingkai selebar HP di tengah layar. */
+html.bingkai-hp {
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 30%, rgb(0 0 0 / 0.45) 100%),
+    var(--ink);
+}
+.bingkai-hp #app {
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+}
+.bingkai-hp iframe {
+  display: block;
+  width: min(430px, 100vw);
+  height: 100dvh;
+  border: 0;
+  border-inline: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  background: var(--maroon);
+}
+
+/* Di dalam bingkai HP, scrollbar desktop disembunyikan supaya terlihat seperti layar HP. */
+html.dalam-bingkai {
+  scrollbar-width: none;
+}
+html.dalam-bingkai::-webkit-scrollbar {
+  display: none;
+}

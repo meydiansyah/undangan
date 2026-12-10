@@ -24,14 +24,16 @@
   }
   .arab {
     font-family: var(--arab);
-    font-size: clamp(1.7rem, 6.2vw, 3.1rem);
-    line-height: 2.1;
+    font-size: clamp(1.35rem, 5.2vw, 2.2rem);
+    line-height: 2;
     max-width: 46rem;
   }
   .id {
     max-width: 32rem;
-    text-align: left;
-    text-wrap: pretty;
+    font-size: 0.97rem;
+    text-align: justify;
+    text-align-last: center;
+    hyphens: manual;
     opacity: 0.92;
   }
   footer {

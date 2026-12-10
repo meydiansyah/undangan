@@ -1,12 +1,10 @@
 <script>
   import { couple, closing } from './config.js'
   import { PUCUK_REBUNG_CSS, KAWUNG_CSS } from './ornaments.js'
-  import Siluet from './Siluet.svelte'
 </script>
 
 <footer id="penutup" class="sec ink closing" style:background-image={KAWUNG_CSS}>
   <div class="rebung" style:background-image={PUCUK_REBUNG_CSS} aria-hidden="true"></div>
-  <div class="rumah" aria-hidden="true"><Siluet kind="rumah" /></div>
   <p class="text">{closing.text}</p>
   <p class="names script">{couple.bride} <i>&amp;</i> {couple.groom}</p>
 </footer>
@@ -18,12 +16,6 @@
     justify-items: center;
     text-align: center;
     padding-block: clamp(8rem, 24vw, 13rem);
-  }
-  /* Rumah gadang kecil sebagai lambang penutup, di atas teks. */
-  .rumah {
-    width: clamp(140px, 28vw, 200px);
-    margin-bottom: -1rem;
-    --tone: #2c1813;
   }
   .rebung {
     position: absolute;

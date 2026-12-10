@@ -40,7 +40,7 @@
 
 <style>
   h2 {
-    font-size: clamp(2.9rem, 11vw, 6.4rem);
+    font-size: clamp(2.2rem, 8.5vw, 4.2rem);
     max-width: 14ch;
     margin-bottom: clamp(3rem, 8vw, 5rem);
   }
