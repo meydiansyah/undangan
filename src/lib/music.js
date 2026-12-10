@@ -1,8 +1,10 @@
-// Musik latar lewat YouTube IFrame API. Dimuat hanya setelah tamu menekan "Buka Undangan".
+// Musik latar lewat YouTube IFrame API. Pemutar disiapkan sejak halaman sampul,
+// jadi saat tamu menekan "Buka Undangan" lagunya tinggal diputar.
 import { musicYoutubeId } from './config.js'
 
 let player = null
-let loading = null
+let ready = false
+let wanted = false // tamu sudah menekan "Buka Undangan"
 
 function loadApi() {
   if (window.YT?.Player) return Promise.resolve()
@@ -20,33 +22,35 @@ function loadApi() {
 }
 
 // onState('playing' | 'paused' | 'error')
-export function startMusic(host, onState) {
-  loading ??= loadApi()
-    .then(
-      () =>
-        new Promise((resolve) => {
-          player = new window.YT.Player(host, {
-            videoId: musicYoutubeId,
-            width: 1,
-            height: 1,
-            playerVars: { autoplay: 1, loop: 1, playlist: musicYoutubeId, controls: 0, playsinline: 1 },
-            events: {
-              onReady: (e) => {
-                onState('paused') // tombol baru muncul saat pemutar benar-benar siap
-                e.target.playVideo()
-                resolve()
-              },
-              onStateChange: (e) => {
-                if (e.data === 1) onState('playing')
-                else if (e.data === 2) onState('paused')
-              },
-              onError: () => onState('error'),
-            },
-          })
-        }),
-    )
+export function prepareMusic(host, onState) {
+  loadApi()
+    .then(() => {
+      player = new window.YT.Player(host, {
+        videoId: musicYoutubeId,
+        width: 1,
+        height: 1,
+        playerVars: { loop: 1, playlist: musicYoutubeId, controls: 0, playsinline: 1 },
+        events: {
+          onReady: () => {
+            ready = true
+            onState('paused') // tombol baru muncul saat pemutar benar-benar siap
+            if (wanted) player.playVideo()
+          },
+          onStateChange: (e) => {
+            if (e.data === 1) onState('playing')
+            else if (e.data === 2) onState('paused')
+          },
+          onError: () => onState('error'),
+        },
+      })
+    })
     .catch(() => onState('error'))
-  return loading
+}
+
+// Dipanggil langsung dari klik tamu. Bila pemutar belum siap, lagu menyusul begitu siap.
+export function playMusic() {
+  wanted = true
+  if (ready) player.playVideo()
 }
 
 export function toggleMusic() {
