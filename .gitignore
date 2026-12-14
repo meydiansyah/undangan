@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Daftar tamu berisi nama dan nomor WhatsApp: jangan ikut ke GitHub
+*.xlsx
