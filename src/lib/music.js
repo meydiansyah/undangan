@@ -6,7 +6,7 @@ let player = null
 let ready = false
 let wanted = false // tamu sudah menekan "Buka Undangan"
 
-function loadApi() {
+export function loadApi() {
   if (window.YT?.Player) return Promise.resolve()
   return new Promise((resolve, reject) => {
     const prev = window.onYouTubeIframeAPIReady
