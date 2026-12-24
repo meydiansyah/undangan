@@ -27,7 +27,8 @@
 </script>
 
 <section id="kisah" class="sec ivory on-ivory" style:background-image={PARANG_BRASS_CSS}>
-  <h2 class="display">{story.title}</h2>
+  <h2 class="display">Our Story</h2>
+  <h3 class="display">{story.title}</h3>
 
   <div class="list" bind:this={list}>
     <span class="rail" aria-hidden="true"></span>
@@ -40,8 +41,14 @@
 
 <style>
   h2 {
-    font-size: clamp(2.2rem, 8.5vw, 4.2rem);
-    max-width: 14ch;
+    font-size: clamp(2.5rem, 9.5vw, 5rem);
+    margin-bottom: 0.75rem;
+  }
+  h3 {
+    font-size: clamp(1.5rem, 5.5vw, 2.4rem);
+    font-style: italic;
+    font-weight: 500;
+    color: var(--brass);
     margin-bottom: clamp(3rem, 8vw, 5rem);
   }
 

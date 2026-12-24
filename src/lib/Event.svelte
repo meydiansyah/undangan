@@ -81,11 +81,9 @@
     height: auto;
     margin: clamp(2.5rem, 8vw, 4rem) 0 0 calc(50% - var(--lebar) / 2);
   }
-  /* Lapisan depan (wayang, daun, gandum) menempel di bawah layar selama section ini,
-     lalu berlabuh tepat di atas lapisan belakang di ujung section. */
+  /* Lapisan depan (wayang, daun, gandum) ditumpuk di atas lapisan belakang. */
   .depan {
-    position: sticky;
-    bottom: 0;
+    position: relative;
     margin-top: calc(var(--lebar) * -1150 / 1290);
     pointer-events: none;
   }

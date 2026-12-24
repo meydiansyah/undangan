@@ -51,12 +51,11 @@
 <main>
   <Cover {guest} {opened} {reduced} onopen={open} />
   <Couple />
-  <Divider />
+  <Event />
   <Verse />
   <Story {reduced} />
   <Divider tone="maroon" />
   <Gallery />
-  <Event />
   <Divider />
   <Location />
   <Gift />
