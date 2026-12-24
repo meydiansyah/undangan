@@ -1,6 +1,6 @@
 // Latar jauh: langit senja, gunung bervolume, sawah bertingkat, teluk, dan pulau. Semua dari kode.
 import * as THREE from 'three'
-import { mat, mesh, cyl, cone, steps, canvasTexture, merge } from './toon.js'
+import { mat, mesh, cyl, cone, steps, canvasTexture, merge, flexible } from './toon.js'
 
 const GOLD = 0xf2bb45
 const RED = 0xb3262b
@@ -64,7 +64,7 @@ export function palm(h, lean) {
     const leaf = mesh(frond, doubled(i % 2 ? 0x3f9f5c : 0x62bd62), lean, h, 0)
     leaf.rotation.set(0, (i / 11) * Math.PI * 2, i % 2 ? 0.28 : -0.05)
     leaf.scale.setScalar(i % 2 ? 0.85 : 1)
-    g.add(leaf)
+    g.add(flexible(leaf, (x) => 0.11 * x)) // ujung pelepah paling lentur
   }
   for (let i = 0; i < 3; i++) g.add(mesh(new THREE.SphereGeometry(0.24, 7, 5), 0x8a5a2e, lean + Math.cos(i * 2.1) * 0.26, h - 0.22, Math.sin(i * 2.1) * 0.26))
   return g
@@ -76,7 +76,7 @@ export function tree(flowering, seg = 12) {
   g.add(cyl(0.2, 0.32, 2.2, 0x8a5a3a, 0, 1.1, 0, 7))
   const crown = flowering ? [0xf08aa0, 0xf6a3b4, 0xe4748f] : [0x4f9e52, 0x66b35c, 0x3f8a4a]
   for (const [x, y, z, r, c] of [[0, 3, 0, 1.35, 0], [-0.95, 2.6, 0.3, 0.9, 1], [0.95, 2.7, -0.2, 0.95, 2], [0.2, 3.9, 0.1, 0.85, 1]]) {
-    g.add(mesh(new THREE.SphereGeometry(r, seg, Math.ceil(seg * 0.7)), crown[c], x, y, z))
+    g.add(flexible(mesh(new THREE.SphereGeometry(r, seg, Math.ceil(seg * 0.7)), crown[c], x, y, z), (_, up) => 0.07 * (y + up - 1.6)))
   }
   return g
 }

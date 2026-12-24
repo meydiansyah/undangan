@@ -4,33 +4,205 @@
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/png" href="/favicon.png" sizes="192x192" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#3A0A0A" />
     <meta name="description" content="Jelajahi undangan pernikahan Nia dan Riski dalam dunia 3D." />
     <title>Jelajahi Undangan Nia &amp; Riski</title>
-    <!-- Tampil seketika, sebelum berkas lain selesai diunduh. -->
+    <!-- Gerbang pembuka: tampil seketika, sebelum berkas lain selesai diunduh. -->
     <style>
       body {
+        margin: 0;
         background: linear-gradient(#b493dc, #f59a92 34%, #ffd2a1 56%, #8cc25a 56.2%, #6aa648) fixed;
       }
-      .awal {
+      #gerbang {
         position: fixed;
         inset: 0;
+        z-index: 50;
         display: grid;
         place-content: center;
-        gap: 0.4rem;
+        justify-items: center;
+        overflow: hidden;
+        perspective: 1500px;
+        color: #fff3d9;
+        font: 600 1.05rem/1.5 'Jost Variable', system-ui, sans-serif;
         text-align: center;
-        color: #5a1216;
-        font: 600 1.05rem/1.5 system-ui, sans-serif;
       }
-      .awal b {
-        font: italic 600 2.6rem/1.1 Georgia, serif;
+      /* Daun pintu berukir belah ketupat, berengsel di tepi layar. */
+      .daun {
+        position: absolute;
+        inset: 0 50% 0 0;
+        transform-origin: left;
+        transition: transform 1.5s cubic-bezier(0.6, 0, 0.3, 1);
+        border: 10px solid #d9a02f;
+        border-right-width: 5px;
+        outline: 3px solid #5a1216;
+        outline-offset: -13px;
+        background: #7d1220
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' fill='none' stroke='%23d9a02f' stroke-opacity='.34' stroke-width='2'%3E%3Cpath d='M28 3 53 28 28 53 3 28Z M28 15 41 28 28 41 15 28Z'/%3E%3Cpath d='M28 23 33 28 28 33 23 28Z M0-5 5 0 0 5-5 0Z M56-5 61 0 56 5 51 0Z M0 51 5 56 0 61-5 56Z M56 51 61 56 56 61 51 56Z' fill='%23d9a02f' fill-opacity='.34' stroke='none'/%3E%3C/svg%3E")
+          center;
+      }
+      .daun + .daun {
+        inset: 0 0 0 50%;
+        transform-origin: right;
+        border-width: 10px 10px 10px 5px;
+      }
+      /* Gelang pintu di dekat celah tengah. */
+      .daun::after {
+        content: '';
+        position: absolute;
+        right: 14px;
+        bottom: 15%;
+        width: 34px;
+        height: 34px;
+        border: 7px solid #f2bb45;
+        border-radius: 50%;
+        box-shadow: 0 4px 0 #5a1216;
+      }
+      .daun + .daun::after {
+        right: auto;
+        left: 14px;
+      }
+      .muka {
+        position: relative;
+        width: min(19rem, 100vw - 3rem);
+        transition: opacity 0.35s;
+      }
+      .muka b {
+        display: block;
+        padding: 1.1rem 0 1rem;
+        border: 6px solid #f2bb45;
+        outline: 3px solid #5a1216;
+        background: #fff3d9;
+        color: #b3262b;
+        font: 400 3.1rem/1.15 'Pinyon Script', Georgia, serif;
+      }
+      .muka svg {
+        display: block;
+        width: 100%;
+        margin-top: -2px;
+        overflow: visible;
+      }
+      .bunga {
+        transform: scale(0);
+        transition: transform 0.6s cubic-bezier(0.3, 1.5, 0.6, 1);
+      }
+      .bunga.mekar {
+        transform: scale(1);
+      }
+      .muka p {
+        margin: 0.2rem auto 0;
+        width: fit-content;
+        padding: 0.3rem 1rem;
+        background: #5a1216;
+      }
+      .muka a {
+        color: #ffd98a;
+        display: inline-block;
+        padding: 0.6rem;
+      }
+      #gerbang.buka {
+        pointer-events: none;
+      }
+      .buka .muka {
+        opacity: 0;
+      }
+      .buka .daun {
+        transform: rotateY(100deg);
+        transition-delay: 0.25s;
+      }
+      .buka .daun + .daun {
+        transform: rotateY(-100deg);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bunga,
+        .daun {
+          transition: none;
+        }
+        #gerbang {
+          transition: opacity 0.3s;
+        }
+        #gerbang.buka {
+          opacity: 0;
+        }
+        #gerbang.buka .daun {
+          transform: none;
+        }
       }
     </style>
   </head>
   <body>
-    <div id="app"><p class="awal"><b>Nia &amp; Riski</b>Menyiapkan undangan…</p></div>
-    <noscript>Permainan ini membutuhkan JavaScript. <a href="/">Buka undangan biasa</a>.</noscript>
+    <div id="app" inert></div>
+    <div id="gerbang">
+      <div class="daun"></div>
+      <div class="daun"></div>
+      <div class="muka">
+        <b>Nia &amp; Riski</b>
+        <!-- Roncean melati: satu kuntum mekar untuk tiap tahap persiapan. -->
+        <svg viewBox="0 0 300 78" aria-hidden="true">
+          <defs>
+            <ellipse id="kuncup" rx="5" ry="8" fill="#c9d8a0" />
+            <g id="melati">
+              <g fill="#fffdf5" stroke="#d8c49a" stroke-width="0.8">
+                <ellipse cy="-9" rx="6.5" ry="9" />
+                <ellipse cy="-9" rx="6.5" ry="9" transform="rotate(72)" />
+                <ellipse cy="-9" rx="6.5" ry="9" transform="rotate(144)" />
+                <ellipse cy="-9" rx="6.5" ry="9" transform="rotate(216)" />
+                <ellipse cy="-9" rx="6.5" ry="9" transform="rotate(288)" />
+              </g>
+              <circle r="4" fill="#f2bb45" />
+            </g>
+          </defs>
+          <path d="M4 0Q150 92 296 0" fill="none" stroke="#c9d8a0" stroke-width="2.5" />
+          <g transform="translate(20 12)"><use href="#kuncup" /><use class="bunga" href="#melati" /></g>
+          <g transform="translate(63 31)"><use href="#kuncup" /><use class="bunga" href="#melati" /></g>
+          <g transform="translate(107 42)"><use href="#kuncup" /><use class="bunga" href="#melati" /></g>
+          <g transform="translate(150 46)"><use href="#kuncup" /><use class="bunga" href="#melati" /></g>
+          <g transform="translate(193 42)"><use href="#kuncup" /><use class="bunga" href="#melati" /></g>
+          <g transform="translate(237 31)"><use href="#kuncup" /><use class="bunga" href="#melati" /></g>
+          <g transform="translate(280 12)"><use href="#kuncup" /><use class="bunga" href="#melati" /></g>
+        </svg>
+        <p role="status">Merangkai melati</p>
+        <span hidden>Jaringan sedang lambat.<br /><a href="">Muat ulang</a> <a class="biasa" href="/">Buka undangan digital</a></span>
+      </div>
+    </div>
+    <script>
+      // Dipanggil main.js dan Game.svelte: tahap(berapa kuntum, tulisan), buka(), dan tutup() saat tamu pulang.
+      window.gerbang = (() => {
+        const g = document.getElementById('gerbang')
+        const lambat = g.querySelector('span')
+        g.querySelector('.biasa').search = location.search
+        let sembunyi
+        const jam = setTimeout(() => (lambat.hidden = false), 12000)
+        return {
+          tahap(n, tulisan) {
+            g.querySelectorAll('.bunga').forEach((b, i) => i < n && b.classList.add('mekar'))
+            if (tulisan) g.querySelector('p').textContent = tulisan
+          },
+          buka() {
+            clearTimeout(jam)
+            document.getElementById('app').inert = false
+            g.classList.add('buka')
+            sembunyi = setTimeout(() => (g.style.display = 'none'), 2000)
+          },
+          tutup() {
+            clearTimeout(sembunyi)
+            g.querySelector('.muka')?.remove()
+            g.style.display = ''
+            g.offsetWidth // daun pintu mulai dari posisi terbuka
+            g.classList.remove('buka')
+          },
+        }
+      })()
+      gerbang.tahap(1)
+    </script>
+    <noscript>
+      <style>
+        #gerbang {
+          display: none;
+        }
+      </style>
+      Permainan ini membutuhkan JavaScript. <a href="/">Buka undangan digital</a>.
+    </noscript>
     <script type="module" src="/src/game/main.js"></script>
   </body>
 </html>

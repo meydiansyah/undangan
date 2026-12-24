@@ -42,6 +42,14 @@ import { writable } from 'svelte/store'
 export default writable(0)
 ```
 
+## Ucapan tamu (versi game)
+
+Ucapan yang ditulis tamu di Pelaminan disimpan di SQLite lewat `api/ucapan.js`.
+
+- Di komputer sendiri: otomatis tersimpan di `data/ucapan.db`, tidak perlu pengaturan.
+- Di Vercel: berkas SQLite tidak bertahan di sana, jadi dipakai Turso (SQLite daring). Buka proyek di Vercel, menu Storage, tambahkan **Turso Cloud**, sambungkan ke proyek ini, lalu deploy ulang. Vercel mengisi `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` sendiri. Tabelnya dibuat otomatis.
+- Melihat semua ucapan: `SELECT * FROM ucapan ORDER BY id DESC`. Menghapus satu: `DELETE FROM ucapan WHERE id = 12`. Jalankan di konsol SQL Turso.
+
 ## Kredit gambar
 
 - Wayang di `public/img/aksen/`: koleksi Tropenmuseum (TMnr 4670-3) via Wikimedia Commons, CC BY-SA 3.0, latar dihapus dan diwarnai ulang.

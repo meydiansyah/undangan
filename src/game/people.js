@@ -501,7 +501,7 @@ export function makePerson(spec) {
   const blob = mesh(new THREE.CircleGeometry(0.62, 20), shade, 0, 0.05, 0)
   blob.rotation.x = -Math.PI / 2
   root.add(blob)
-  Object.assign(root.userData, { arms, blob, lean: 0, lift: 0, squash: 0 })
+  Object.assign(root.userData, { rig, arms, blob, lean: 0, lift: 0, squash: 0 })
   root.userData.greet = spec.salam ? 1 : 0 // 1 = salam, kedua tangan bertemu di depan dada
 
   // phase bertambah saat berjalan; amount 0 = diam.

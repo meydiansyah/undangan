@@ -1,6 +1,6 @@
 // Jalankan: node src/game/tata.check.mjs. Memastikan tidak ada benda yang bertabrakan atau berdiri di atas jalan.
 import assert from 'node:assert/strict'
-import { PLACES, ROADS, ROAD, PLAZA, MARAWA, TORCHES, PAYUNG, TREES, RACKS, GATES, PLANG, CHICKENS } from './tata.js'
+import { PLACES, ROADS, ROAD, PLAZA, MARAWA, TORCHES, PAYUNG, TREES, RACKS, GATES, PLANG, CHICKENS, HIDANGAN, SHOTS, volume } from './tata.js'
 
 const boxes = [
   ...PLACES.filter((p) => p.box).map(({ id, x, z, box: [l, r, b, f] }) => ({ id, l: x + l, r: x + r, b: z + b, f: z + f })),
@@ -28,4 +28,10 @@ boxes.forEach((a, i) => {
 })
 for (const [x, z] of CHICKENS) if (boxes.some((b) => hit(b, { l: x, r: x, b: z, f: z }))) bad.push(`ayam ${x},${z}`)
 assert.deepEqual(bad, [])
-console.log('tata OK')
+for (const p of PLACES) assert(SHOTS[p.id], `kamera untuk ${p.id}`)
+const menu = Object.values(HIDANGAN).flat().map((h) => h.id)
+assert.equal(new Set(menu).size, 10, 'lima hidangan berbeda untuk tiap adat')
+const keras = [0, 3, 6, 13, 25, 40].map(volume)
+assert.deepEqual([keras[0], keras[1], keras.at(-1)], [90, 90, 8])
+assert(keras.every((v, i) => !i || v <= keras[i - 1]), 'makin jauh makin pelan')
+console.log('tata OK', keras.join(' '))

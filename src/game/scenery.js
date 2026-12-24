@@ -1,6 +1,6 @@
 // Taman pesta di Pasia Tiku: rumput, pantai, alun-alun, jalan, dan hiasannya. Latar jauh ada di horizon.js.
 import * as THREE from 'three'
-import { mat, mesh, ball, cyl, cone, canvasTexture, merge } from './toon.js'
+import { mat, mesh, ball, cyl, cone, canvasTexture, merge, flexible, windy, wind, gust } from './toon.js'
 import { horizon, palm, tree, flat, tiled, basic, doubled, rand, between } from './horizon.js'
 import { ROADS, ROAD, PLAZA, MARAWA, TORCHES, PAYUNG, TREES } from './tata.js'
 
@@ -27,7 +27,7 @@ function marawa() {
     const pos = geo.attributes.position
     for (let v = 0; v < pos.count; v++) pos.setZ(v, Math.sin(pos.getY(v) * 2.4 + i * 0.6) * 0.13)
     geo.computeVertexNormals()
-    g.add(mesh(geo, doubled(c), 0.26 + i * 0.34, 4.2 + i * 0.1, 0))
+    g.add(flexible(mesh(geo, doubled(c), 0.26 + i * 0.34, 4.2 + i * 0.1, 0), (x) => 0.4 * (x + 0.17 + i * 0.34))) // terikat di tiang, bebas di tepi luar
   })
   return g
 }
@@ -45,7 +45,7 @@ function penjor() {
     for (const s of [-1, 1]) {
       const leaf = mesh(new THREE.PlaneGeometry(0.13, len), doubled(i % 2 ? 0xf0dc55 : 0xc8d451), p.x + s * 0.12, p.y - len / 2, s * 0.08)
       leaf.rotation.set(0, s * 0.5, s * 0.28)
-      g.add(leaf)
+      g.add(flexible(leaf, (_, y) => 0.45 * (0.5 - y / len)))
     }
   }
   const tip = pole.getPoint(1)
@@ -60,7 +60,7 @@ function payung(color) {
   g.add(cone(1.25, 0.6, color, 0, 3.2, 0, 16), cone(0.75, 0.45, GOLD, 0, 3.6, 0, 16), ball(0.12, color, 0, 3.92, 0))
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2
-    g.add(mesh(new THREE.SphereGeometry(0.07, 6, 4), i % 2 ? GOLD : IVORY, Math.cos(a) * 1.22, 2.84, Math.sin(a) * 1.22))
+    g.add(flexible(mesh(new THREE.SphereGeometry(0.07, 6, 4), i % 2 ? GOLD : IVORY, Math.cos(a) * 1.22, 2.84, Math.sin(a) * 1.22), () => 0.1))
   }
   return g
 }
@@ -300,14 +300,14 @@ export function scenery(scene, colliders, places, { reduced, variants }) {
   // Semak berbunga mengapit tiap tempat, dan berjajar rapi di tepi halaman.
   const shrub = (x, z, size) => {
     for (const [dx, dz, k, c] of [[0, 0, 1, 0x57a74f], [0.75, 0.15, 0.7, 0x6dbc5c], [-0.7, 0.2, 0.65, 0x479447]]) {
-      still.add(mesh(new THREE.SphereGeometry(size * k, 10, 7), c, x + dx * size, size * k * 0.75, z + dz * size))
+      still.add(flexible(mesh(new THREE.SphereGeometry(size * k, 10, 7), c, x + dx * size, size * k * 0.75, z + dz * size), (_, y) => 0.09 * (y + size * k * 0.75)))
     }
     for (let j = 0; j < 5; j++) {
-      still.add(mesh(new THREE.SphereGeometry(0.13, 6, 4), [0xe8566f, IVORY, 0xf29a3f][j % 3], x + ((j - 2) / 4) * size, size * (1.6 - Math.abs(j - 2) * 0.16), z + (j % 2) * 0.3 * size))
+      still.add(flexible(mesh(new THREE.SphereGeometry(0.13, 6, 4), [0xe8566f, IVORY, 0xf29a3f][j % 3], x + ((j - 2) / 4) * size, size * (1.6 - Math.abs(j - 2) * 0.16), z + (j % 2) * 0.3 * size), () => 0.14 * size))
     }
     colliders.push({ x, z, r: size })
   }
-  for (const p of places) if (p.box && p.id !== 'penutup' && p.id !== 'ayat') for (const x of [p.box[0] - 0.7, p.box[1] + 0.7]) shrub(p.x + x, p.z - 0.1, 0.5)
+  for (const p of places) if (p.box && !['penutup', 'ayat', 'prasmanan'].includes(p.id)) for (const x of [p.box[0] - 0.7, p.box[1] + 0.7]) shrub(p.x + x, p.z - 0.1, 0.5)
   for (let a = 40; a <= 320; a += 10) {
     const x = Math.sin((a * Math.PI) / 180) * 25.4
     const z = Math.cos((a * Math.PI) / 180) * 25.4
@@ -326,7 +326,8 @@ export function scenery(scene, colliders, places, { reduced, variants }) {
   }
   const white = new THREE.MeshToonMaterial({ color: 0xffffff })
   const tuft = new THREE.ConeGeometry(0.09, 0.42, 5)
-  sprinkle(scene, tuft, white, spots(700, 2.2), [0x6aad4a, 0x9bd066, 0x58993f], (d, x, z) => {
+  tuft.setAttribute('sway', new THREE.Float32BufferAttribute(Array.from({ length: tuft.attributes.position.count }, (_, i) => (tuft.attributes.position.getY(i) > 0 ? 0.2 : 0)), 1))
+  sprinkle(scene, tuft, windy(new THREE.MeshToonMaterial({ color: 0xffffff })), spots(700, 2.2), [0x6aad4a, 0x9bd066, 0x58993f], (d, x, z) => {
     d.position.set(x, 0.16, z)
     d.rotation.set(between(-0.25, 0.25), rand() * 6, between(-0.25, 0.25))
     d.scale.setScalar(between(0.6, 1.3))
@@ -356,6 +357,7 @@ export function scenery(scene, colliders, places, { reduced, variants }) {
   // Dipanggil tiap bingkai. Gerak dimatikan bila pengguna meminta gerak dikurangi.
   return (t) => {
     const s = reduced ? 0 : t
+    wind.value = s
     far(t)
     foam.forEach((f, i) => {
       const k = (Math.sin(s * 0.9 + i * 2) + 1) / 2
@@ -365,7 +367,9 @@ export function scenery(scene, colliders, places, { reduced, variants }) {
     torches.forEach(([x, z], i) => {
       const k = 1 + Math.sin(s * 11 + i * 2) * 0.16 + Math.sin(s * 17 + i) * 0.1
       for (const [inst, lift] of [[flames, 2.38], [cores, 2.26]]) {
-        dummy.position.set(x + Math.sin(s * 6 + i) * 0.03, lift, z + (inst === cores ? 0.1 : 0))
+        const lean = 0.12 + 0.5 * gust(s, x, z) // api condong tertiup angin
+        dummy.position.set(x + Math.sin(s * 6 + i) * 0.03 + lean * (lift - 2.08), lift, z + (inst === cores ? 0.1 : 0))
+        dummy.rotation.z = -lean
         dummy.scale.set(1, k, 1)
         dummy.updateMatrix()
         inst.setMatrixAt(i, dummy.matrix)

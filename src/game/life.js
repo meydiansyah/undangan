@@ -288,6 +288,13 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
       for (const d of dancers) if (d.key === adat) soon(delay(d.p), () => (d.greet = 2.4))
       soon(1.5, () => coupleTalk.say('Wa’alaikumsalam!'))
     },
+    // Tamu terdekat menanggapi yang dilakukan pemain.
+    comment(at, text) {
+      const g = guests.reduce((a, b) => (b.p.position.distanceTo(at) < a.p.position.distanceTo(at) ? b : a))
+      if (g.p.position.distanceTo(at) > 9) return
+      g.quiet = 6
+      g.talk.say(text)
+    },
     // Ketukan pada orang, ayam, atau bola. Mengembalikan true bila ada yang kena.
     poke(ray) {
       const spin = (d) => () => {

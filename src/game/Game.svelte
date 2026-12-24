@@ -3,11 +3,11 @@
   import { couple, events, gift } from '../lib/config.js'
   import { guestName } from '../lib/guest.js'
   import MusicButton from '../lib/MusicButton.svelte'
-  import { PLACES, ADAT, SHOTS, CHARACTERS, MELATI } from './tata.js'
+  import { PLACES, ADAT, SHOTS, CHARACTERS, MELATI, HIDANGAN, hidangan } from './tata.js'
   import { naskah } from './naskah.js'
-  import { wakeSound, ting, playMusic, pauseMusic, setTune, duck, LAGU } from './sound.js'
+  import { wakeSound, ting, playMusic, pauseMusic, setTune, duck, hear, LAGU } from './sound.js'
 
-  // Dunia 3D diunduh sambil tamu memilih karakter.
+  // Dunia 3D diunduh di balik gerbang pembuka (game/index.html).
   let { opening } = $props()
 
   const guest = guestName()
@@ -19,7 +19,6 @@
   let menu = $state()
   let world = $state.raw(null)
   let failed = $state('') // 'jaringan' atau '3d'
-  let waiting = $state(false) // sudah menekan mulai, dunia belum siap
   let ytWrap = $state()
   let playing = $state(false)
   // ?adat=jawa di tautan menentukan tema awal; tamu tetap bisa menggantinya.
@@ -32,6 +31,7 @@
   let open = $state(null) // id tempat yang sedang didekati kamera
   let part = $state(0) // bagian ke berapa dari tempat itu
   let rowHeight = $state(0)
+  let keyboard = $state(0) // tinggi papan ketik HP yang menutupi layar
   let main = $state() // tombol utama saat kamera mendekat
   let print = $state('') // foto bersama mempelai
   let flash = $state(false)
@@ -54,6 +54,9 @@
     opening
       .then(async ({ createWorld }) => {
         if (!alive) return
+        const { gerbang } = window
+        gerbang.tahap(5, 'Menata pelataran')
+        await new Promise((r) => setTimeout(r, 60)) // beri layar kesempatan menggambar dulu
         try {
           const made = createWorld(canvas, {
             reduced,
@@ -64,9 +67,12 @@
               if (id !== 'musik') pads = false
             },
             onPhoto: (i) => read('galeri', i),
+            onHold: holding,
+            onLaid: (id) => (laid = id),
             onMelati: collected,
             sound: ting,
           })
+          gerbang.tahap(6, 'Menyalakan obor')
           await made.ready
           if (!alive) return made.dispose()
           made.choose(chosen)
@@ -74,12 +80,16 @@
           world = made
         } catch {
           failed = '3d'
-          return
+          return gerbang.buka()
         }
-        if (waiting) start()
+        gerbang.tahap(7, 'Silakan masuk')
+        setTimeout(gerbang.buka, 500)
         world.furnish().then(keep)
       })
-      .catch(() => (failed = 'jaringan'))
+      .catch(() => {
+        failed = 'jaringan'
+        window.gerbang.buka()
+      })
     return () => {
       alive = false
       world?.dispose()
@@ -103,14 +113,18 @@
 
   // Kamera mengikuti bagian yang sedang dibaca.
   $effect(() => {
-    if (open) world.focus(open, part, rowHeight + 24)
+    if (open) world.focus(open, part, rowHeight + 24 + keyboard)
   })
 
   function setAdat(id) {
     adat = id
     setTune(id)
     world?.setAdat(id)
-    if (!playing) choose(FIRST[id])
+    choose(FIRST[id] + (chosen % 2)) // bajunya ikut berganti: Uda menjadi Mas, Uni menjadi Mbak
+    if (!playing) return
+    menu.close()
+    world.cheer()
+    tell(`Tema adat ${ADAT.find((a) => a.id === id).name}.`)
   }
   function choose(i) {
     chosen = i
@@ -121,8 +135,7 @@
   const thrifty = navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType)
   function start() {
     wakeSound()
-    if (!world) return (waiting = true)
-    waiting = false
+    if (!world) return
     playing = true
     world.start()
     if (thrifty) music = 'paused'
@@ -136,6 +149,174 @@
   }
   $effect(() => {
     duck(pads)
+  })
+  $effect(() => {
+    if (!playing) return
+    const timer = setInterval(() => hear(world.fromMusic()), 150)
+    return () => clearInterval(timer)
+  })
+
+  /* ---------- prasmanan ---------- */
+
+  let dish = $state(0) // hidangan yang ditunjuk di meja
+  let held = $state.raw(null) // { id, left } yang sedang dibawa
+  let laid = $state(null) // makanan yang ditaruh di dekat kaki
+  let bekal = $state.raw([])
+  const nama = (id) => hidangan(id).name
+  const dishes = $derived(HIDANGAN[adat])
+
+  $effect(() => {
+    if (open === 'prasmanan') world.point(dish)
+  })
+  function holding(now) {
+    if (held && !now && held.left === 1 && eating) tell(`${nama(held.id)} habis. Alhamdulillah.`)
+    eating = false
+    held = now
+  }
+  let eating = false
+  // Tangan hanya muat satu piring, jadi yang lama masuk bekal dulu.
+  const free = () => held && (bekal = [...bekal, held])
+  function take(i) {
+    const { id, name } = dishes[i]
+    dish = i
+    free()
+    world.hold(id)
+    tell(`${name} diambil.`)
+    leave()
+  }
+  const HOLD = {
+    makan() {
+      eating = true
+      world.eat()
+    },
+    taruh() {
+      eating = false
+      world.put()
+    },
+    simpan() {
+      tell(`${nama(held.id)} disimpan di bekal.`)
+      free()
+      world.hold(null)
+    },
+    buang() {
+      eating = false
+      world.toss()
+    },
+  }
+  function unpack() {
+    const [item, ...rest] = bekal
+    bekal = rest
+    free()
+    world.hold(item.id, item.left)
+    tell(`${nama(item.id)} dikeluarkan dari bekal.`)
+  }
+  function pickUp() {
+    free()
+    world.pick()
+  }
+
+  /* ---------- pulang ---------- */
+
+  let home = $state(false)
+  let again = $state() // tombol masuk lagi
+  let sang = false // musik berbunyi saat pamit
+  const usai = Date.now() > Date.parse(events.endsAt)
+  async function goHome() {
+    if (menu.open) menu.close()
+    home = true
+    pads = false
+    release()
+    if (held) {
+      free()
+      world.hold(null)
+    }
+    sang = music === 'playing'
+    world.greet()
+    await new Promise((r) => setTimeout(r, reduced ? 0 : 1300))
+    window.gerbang.tutup()
+    pauseMusic()
+    again.focus()
+    setTimeout(() => home && world.pause(true), 1800)
+  }
+  function comeBack() {
+    home = false
+    world.pause(false)
+    world.start()
+    window.gerbang.buka()
+    if (sang) startMusic()
+    canvas.focus()
+  }
+
+  /* ---------- buku ucapan ---------- */
+
+  let wishes = $state.raw([])
+  let page = $state(0) // ucapan yang sedang tampil di papan
+  let book = $state('memuat') // memuat, siap, gagal
+  let writing = $state(false)
+  let sending = $state(false)
+  let draft = $state('')
+  let signed = $state(guest === 'Tamu Undangan' ? '' : guest)
+
+  const board = $derived.by(() => {
+    if (!part) return naskah('penutup', 0, guest)
+    if (writing && draft.trim()) return [['isi', draft.trim()], ['tebal', signed.trim() || 'Nama Anda']]
+    if (wishes.length) return [['isi', wishes[page].isi], ['tebal', wishes[page].nama]]
+    if (book === 'memuat') return [['isi', 'Memuat ucapan…']]
+    if (book === 'gagal') return [['isi', 'Ucapan tamu lain belum bisa dimuat. Anda tetap bisa mencoba menulis.']]
+    return [['judul', 'Buku Ucapan'], ['isi', 'Belum ada ucapan. Jadilah yang pertama mendoakan kedua mempelai.']]
+  })
+  $effect(() => {
+    if (open === 'penutup') world.write(board)
+  })
+
+  async function ask(body) {
+    const r = await fetch('/api/ucapan', { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000) })
+    const answer = await r.json()
+    if (!r.ok) throw Object.assign(new Error(), { note: answer.pesan })
+    wishes = answer.daftar
+    book = 'siap'
+    return answer
+  }
+  function openBook() {
+    turnTo(1)
+    writing = true
+    page = 0
+    ask().catch(() => (book = 'gagal'))
+  }
+  async function send(e) {
+    e.preventDefault()
+    sending = true
+    status = ''
+    try {
+      const { id } = await ask({ nama: signed, isi: draft })
+      page = Math.max(0, wishes.findIndex((u) => u.id === id))
+      draft = ''
+      writing = false
+      status = 'Terima kasih, ucapan Anda sudah tersimpan.'
+      world.thank()
+      await tick()
+      main?.focus()
+    } catch (err) {
+      status = err.note ?? 'Belum terkirim karena jaringan terputus. Tulisan Anda masih ada, coba kirim lagi.'
+    }
+    sending = false
+  }
+  function flip(d) {
+    status = ''
+    page = (page + d + wishes.length) % wishes.length
+  }
+  // Formulir naik mengikuti papan ketik di HP.
+  $effect(() => {
+    const view = window.visualViewport
+    if (!writing || !view) return
+    const lift = () => (keyboard = Math.max(0, Math.round(innerHeight - view.height - view.offsetTop)))
+    view.addEventListener('resize', lift)
+    view.addEventListener('scroll', lift)
+    return () => {
+      view.removeEventListener('resize', lift)
+      view.removeEventListener('scroll', lift)
+      keyboard = 0
+    }
   })
 
   function tell(text) {
@@ -165,7 +346,7 @@
     open = id
     part = at
     status = ''
-    pads = false
+    pads = writing = false
     knob = { x: 0, y: 0 }
     await tick()
     main?.focus()
@@ -177,6 +358,7 @@
   }
   function leave() {
     open = null
+    writing = false
     world.focus(null)
     canvas.focus()
     if (!celebrated && visited.length === PLACES.length) {
@@ -195,6 +377,7 @@
   // Sentuhan pada dunia: berjalan atau menyapa. Di galeri: ketuk foto untuk mendekat, ketuk lagi untuk mundur, geser untuk melihat sisi lain.
   let touch = null
   function press(e) {
+    if (home) return
     if (!open) return world?.tap(e.clientX, e.clientY)
     touch = { x: e.clientX, y: e.clientY, last: e.clientX }
   }
@@ -207,6 +390,10 @@
         world.pan(e.clientX - touch.last)
         touch.last = e.clientX
       } else canvas.style.cursor = world.photoAt(e.clientX, e.clientY) ? 'pointer' : ''
+    } else if (open === 'prasmanan') {
+      const i = world.dishAt(e.clientX, e.clientY)
+      if (i >= 0 && !touch) dish = i
+      canvas.style.cursor = i >= 0 ? 'pointer' : ''
     }
   }
   function lift(e) {
@@ -214,14 +401,20 @@
       const hit = world.photoAt(e.clientX, e.clientY)
       turnTo(hit === part ? 0 : hit)
     }
+    if (touch && open === 'prasmanan') {
+      const i = world.dishAt(e.clientX, e.clientY)
+      if (i >= 0) take(i)
+    }
     touch = null
   }
 
   // Kegiatan di tempat khusus.
-  const DEEDS = { foto: 'Foto', musik: 'Main musik', tari: 'Menari' }
+  const DEEDS = { foto: 'Foto', musik: 'Main musik', tari: 'Menari', pulang: 'Pulang' }
   let danced = false
   function deed() {
-    if (spot === 'musik') pads = true
+    if (laid) pickUp()
+    else if (spot === 'pulang') goHome()
+    else if (spot === 'musik') pads = true
     else if (spot === 'tari') {
       world.dance()
       if (!danced) tell('Tamu di sekitar ikut menari. Berjalanlah untuk berhenti.')
@@ -261,9 +454,14 @@
 
   const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' }
   function keydown(e) {
-    if (!playing || menu?.open) return
+    if (!playing || home || menu?.open) return
     if (open) {
-      if (e.code === 'Escape') leave()
+      if (e.code === 'Escape') writing ? (writing = false) : leave()
+      else if (writing || open === 'penutup') return
+      else if (open === 'prasmanan') {
+        if (e.code === 'ArrowRight') dish = (dish + 1) % dishes.length
+        else if (e.code === 'ArrowLeft') dish = (dish + dishes.length - 1) % dishes.length
+      }
       else if (e.code === 'ArrowRight') forward()
       else if (e.code === 'ArrowLeft') back()
       return
@@ -274,9 +472,10 @@
     } else if (e.repeat) return
     else if (e.code === 'KeyE' && near) read(near.id)
     else if (e.code === 'KeyQ') world.greet()
-    else if (e.code === 'KeyF' && spot) deed()
+    else if (e.code === 'KeyF' && (spot || laid)) deed()
     else if (e.code === 'Escape') pads = false
     else if (pads && /^Digit[1-5]$/.test(e.code)) world.strike(+e.code.at(-1) - 1)
+    else if (held && /^Digit[1-4]$/.test(e.code)) Object.values(HOLD)[+e.code.at(-1) - 1]()
     else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
       e.preventDefault()
       world.leap()
@@ -308,7 +507,7 @@
 <canvas
   bind:this={canvas}
   tabindex="0"
-  aria-label="Pelataran pernikahan. Gunakan tombol panah atau WASD untuk berjalan, tombol E untuk membuka tempat terdekat, spasi untuk melompat, Q untuk memberi salam, dan F untuk berfoto, bermain musik, atau menari."
+  aria-label="Pelataran pernikahan. Gunakan tombol panah atau WASD untuk berjalan, tombol E untuk membuka tempat terdekat, spasi untuk melompat, Q untuk memberi salam, F untuk berfoto, bermain musik, menari, atau mengambil makanan yang ditaruh, dan angka 1 sampai 4 untuk makan, menaruh, menyimpan, atau membuang makanan yang dibawa."
   onpointerdown={press}
   onpointermove={drag}
   onpointerup={lift}
@@ -332,7 +531,7 @@
     {:else}
       <p>Perangkat ini tidak bisa menampilkan dunia 3D.</p>
     {/if}
-    <a class="go" href={classic}>Buka undangan biasa</a>
+    <a class="go" href={classic}>Buka undangan digital</a>
   </main>
 {:else if !playing}
   <header class="intro">
@@ -354,11 +553,21 @@
         <button type="button" class:on={chosen === i} aria-label={c.name} aria-pressed={chosen === i} onclick={() => choose(i)}></button>
       {/each}
     </div>
-    <button class="go" type="button" disabled={waiting} onclick={start}>
-      {waiting ? 'Menyiapkan pelataran…' : 'Mulai jalan-jalan'}
-    </button>
-    <a href={classic}>Buka undangan biasa</a>
+    <button class="go" type="button" onclick={start}>Mulai jalan-jalan</button>
+    <a href={classic}>Buka undangan digital</a>
   </div>
+{:else if home}
+  <section class="pamit" aria-label="Sampai jumpa">
+    <h2 class="script">Terima kasih</h2>
+    {#if usai}
+      <p>Terima kasih sudah menjadi bagian dari hari bahagia kami, <b>{guest}</b>.</p>
+    {:else}
+      <p><b>{guest}</b>, kami tunggu di hari bahagia kami, {events.akad.date} dan {events.resepsi.date} {events.akad.month}.</p>
+    {/if}
+    {#if bekal.length}<p>Bekal dibawa pulang: {bekal.map((b) => nama(b.id)).join(', ')}.</p>{/if}
+    <button class="go" type="button" bind:this={again} onclick={comeBack}>Masuk lagi</button>
+    <a class="go gold" href={classic}>Buka undangan digital</a>
+  </section>
 {:else if !open}
   <div class="hud">
     <button class="chip" type="button" onclick={openMenu} aria-label="Daftar tempat, {visited.length} dari {PLACES.length} sudah dibuka">
@@ -371,7 +580,9 @@
       </span>
     </button>
     <p class="melati">Melati <b>{melati}/{MELATI}</b></p>
+    {#if bekal.length}<button class="melati" type="button" onclick={unpack} aria-label="Keluarkan {nama(bekal[0].id)} dari bekal">Bekal <b>{bekal.length}</b></button>{/if}
   </div>
+  <button class="menu" type="button" onclick={openMenu}>Menu</button>
   {#if pads}
     <div class="pads" role="group" aria-label={adat === 'jawa' ? 'Bonang' : 'Talempong'}>
       {#each [1, 2, 3, 4, 5] as n, i}
@@ -380,10 +591,18 @@
       <button class="go" type="button" onclick={() => (pads = false)}>Selesai bermain</button>
     </div>
   {:else}
-  <div class="acts">
-    {#if spot}<button class="deed" type="button" onclick={deed}>{DEEDS[spot]}</button>{/if}
-    <button type="button" onclick={() => world.greet()}>Salam</button>
-    <button type="button" onclick={() => world.leap()}>Lompat</button>
+  <div class="acts" class:full={held}>
+    {#if laid || spot}<button class="deed" type="button" onclick={deed}>{laid ? 'Ambil' : DEEDS[spot]}</button>{/if}
+    {#if held}
+      <p>{nama(held.id)}</p>
+      <button type="button" onclick={HOLD.makan}>{hidangan(held.id).minum ? 'Minum' : 'Makan'}</button>
+      <button type="button" onclick={HOLD.taruh}>Taruh</button>
+      <button type="button" onclick={HOLD.simpan}>Simpan</button>
+      <button type="button" onclick={HOLD.buang}>Buang</button>
+    {:else}
+      <button type="button" onclick={() => world.greet()}>Salam</button>
+      <button type="button" onclick={() => world.leap()}>Lompat</button>
+    {/if}
   </div>
   {/if}
 
@@ -416,8 +635,12 @@
 <div class="yt" bind:this={ytWrap} aria-hidden="true"></div>
 <div class="flash" class:on={flash} aria-hidden="true"></div>
 
-<dialog bind:this={menu} class="sheet" aria-label="Daftar tempat" onclose={() => world.pause(false)}>
-  <h2 class="display">Daftar tempat</h2>
+<dialog bind:this={menu} class="sheet" aria-label="Menu" onclose={() => world.pause(false)}>
+  <h2 class="display">Menu</h2>
+  <div class="pindah">
+    <a class="go gold" href={classic}>Undangan digital</a>
+    <button class="go" type="button" onclick={goHome}>Pulang</button>
+  </div>
   {@render adatPicker()}
   <ul class="places">
     {#each PLACES as p}
@@ -430,7 +653,6 @@
     {/each}
   </ul>
   <p class="credit">Musik: <a href="https://www.youtube.com/watch?v={LAGU[adat].id}" target="_blank" rel="noopener noreferrer">{LAGU[adat].judul}</a>, {LAGU[adat].oleh}</p>
-  <a href={classic}>Buka undangan biasa</a>
   <button class="go" type="button" onclick={() => menu.close()}>Tutup</button>
 </dialog>
 
@@ -438,10 +660,10 @@
 {#if open}
   <div class="sr" aria-live="polite">
     {title}.
-    {#each naskah(open, part, guest) as [gaya, text]}<p lang={gaya === 'arab' ? 'ar' : 'id'}>{text}</p>{/each}
+    {#each open === 'penutup' ? (writing ? [] : board) : naskah(open, part, guest) as [gaya, text]}<p lang={gaya === 'arab' ? 'ar' : 'id'}>{text}</p>{/each}
     {status}
   </div>
-  <div class="steer" role="group" aria-label={title} bind:clientHeight={rowHeight}>
+  <div class="steer" role="group" aria-label={title} bind:clientHeight={rowHeight} style:margin-bottom="{keyboard}px">
     {#if open === 'lokasi'}
       <a class="go gold" href={directions} target="_blank" rel="noopener noreferrer">Petunjuk arah</a>
     {:else if open === 'hadiah' && part}
@@ -449,20 +671,49 @@
     {:else if open === 'foto' && print}
       <a class="go gold" href={print} download="foto-bersama-nia-riski.jpg">Simpan foto</a>
     {/if}
-    {#if open === 'galeri'}
-      {#if part}
-        <button class="round" type="button" onclick={back} aria-label="Foto sebelumnya">‹</button>
-        <button class="go gold" type="button" onclick={() => turnTo(0)}>Lihat semua</button>
-        <button class="round" type="button" onclick={() => turnTo((part % (parts - 1)) + 1)} aria-label="Foto berikutnya">›</button>
+    {#if open === 'penutup'}
+      {#if writing}
+        <form onsubmit={send}>
+          <label>Nama <input bind:value={signed} required maxlength="60" autocomplete="name" /></label>
+          <label>Ucapan dan doa <textarea bind:value={draft} required maxlength="240" rows="3" enterkeyhint="send"></textarea></label>
+          {#if status}<p class="note" role="alert">{status}</p>{/if}
+          <button class="go" type="submit" disabled={sending}>{sending ? 'Mengirim…' : 'Kirim ucapan'}</button>
+          <button class="round" type="button" onclick={() => (writing = false)} aria-label="Batal menulis">×</button>
+        </form>
       {:else}
-        <p class="hint">Ketuk foto, atau geser dindingnya.</p>
+        {#if status}<p class="hint note" aria-hidden="true">{status}</p>{/if}
+        {#if !part}
+          <button class="go gold" type="button" onclick={openBook}>Beri ucapan</button>
+        {:else}
+          {#if wishes.length > 1}
+            <button class="round" type="button" onclick={() => flip(-1)} aria-label="Ucapan sebelumnya">‹</button>
+            <span class="count">{page + 1}/{wishes.length}</span>
+            <button class="round" type="button" onclick={() => flip(1)} aria-label="Ucapan berikutnya">›</button>
+          {/if}
+          <button class="go gold" type="button" onclick={() => (writing = true)}>Tulis ucapan</button>
+        {/if}
+        <button class="go" type="button" bind:this={main} onclick={leave}>Lanjut berjalan</button>
       {/if}
-    {:else if parts > 1}
-      <button class="round" type="button" onclick={back} disabled={!part} aria-label="Sebelumnya">‹</button>
-    {/if}
-    <button class="go" type="button" bind:this={main} onclick={open === 'galeri' ? leave : forward}>{open !== 'galeri' && part < parts - 1 ? `Berikutnya ${part + 1}/${parts}` : 'Lanjut berjalan'}</button>
-    {#if open !== 'galeri' && part < parts - 1}
-      <button class="round" type="button" onclick={leave} aria-label="Selesai dan kembali berjalan">×</button>
+    {:else}
+      {#if open === 'galeri'}
+        {#if part}
+          <button class="round" type="button" onclick={back} aria-label="Foto sebelumnya">‹</button>
+          <button class="go gold" type="button" onclick={() => turnTo(0)}>Lihat semua</button>
+          <button class="round" type="button" onclick={() => turnTo((part % (parts - 1)) + 1)} aria-label="Foto berikutnya">›</button>
+        {:else}
+          <p class="hint">Ketuk foto, atau geser dindingnya.</p>
+        {/if}
+      {:else if open === 'prasmanan'}
+        <button class="round" type="button" onclick={() => (dish = (dish + dishes.length - 1) % dishes.length)} aria-label="Hidangan sebelumnya">‹</button>
+        <button class="go gold" type="button" onclick={() => take(dish)}>Ambil {dishes[dish].name}</button>
+        <button class="round" type="button" onclick={() => (dish = (dish + 1) % dishes.length)} aria-label="Hidangan berikutnya">›</button>
+      {:else if parts > 1}
+        <button class="round" type="button" onclick={back} disabled={!part} aria-label="Sebelumnya">‹</button>
+      {/if}
+      <button class="go" type="button" bind:this={main} onclick={open === 'galeri' ? leave : forward}>{open !== 'galeri' && part < parts - 1 ? `Berikutnya ${part + 1}/${parts}` : 'Lanjut berjalan'}</button>
+      {#if open !== 'galeri' && part < parts - 1}
+        <button class="round" type="button" onclick={leave} aria-label="Selesai dan kembali berjalan">×</button>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -661,7 +912,8 @@
   }
   .stamps {
     display: grid;
-    grid-template-columns: repeat(9, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     gap: 3px;
   }
   .stamps i {
@@ -682,7 +934,30 @@
     border-radius: 12px;
     background: rgb(255 243 217 / 0.94);
     color: #43120f;
-    font-size: 0.88rem;
+    font: 400 0.88rem/1.6 var(--body);
+  }
+  p.melati {
+    float: left;
+    margin-right: 0.4rem;
+  }
+  button.melati {
+    min-height: 44px;
+    background: #f2bb45;
+    cursor: pointer;
+  }
+  .menu {
+    position: fixed;
+    top: calc(max(0.9rem, env(safe-area-inset-top)) + 56px);
+    right: max(0.9rem, env(safe-area-inset-right));
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 2px solid #8a4a2b;
+    border-radius: 50%;
+    background: #fff3d9;
+    color: #5a1216;
+    font: 600 0.8rem var(--body);
+    cursor: pointer;
   }
   .toast {
     position: fixed;
@@ -710,6 +985,29 @@
     bottom: calc(max(2.3rem, env(safe-area-inset-bottom)) + 4.6rem);
     display: grid;
     gap: 0.55rem;
+  }
+  /* Tangan penuh: pilihan untuk makanan yang dibawa. */
+  .acts.full {
+    grid-template-columns: 58px 58px;
+    gap: 0.4rem;
+  }
+  .acts.full button {
+    width: 58px;
+    height: 58px;
+    font-size: 0.8rem;
+  }
+  .acts.full p {
+    grid-column: 1 / -1;
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
+    background: #fff3d9;
+    color: #43120f;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-align: center;
+  }
+  .acts.full .deed {
+    grid-column: 2;
   }
   .acts button {
     width: 68px;
@@ -814,9 +1112,56 @@
   .steer .go {
     padding-inline: 1.4rem;
   }
-  .steer .gold {
+  .gold.gold {
     background: #f2bb45;
     color: #43120f;
+  }
+  .steer form {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.6rem;
+    width: min(26rem, 100vw - 1rem);
+    padding: 0.8rem;
+    border: 3px solid #8a4a2b;
+    border-radius: 18px;
+    background: #fff3d9;
+    color: #43120f;
+  }
+  .steer label,
+  .steer form .note {
+    grid-column: 1 / -1;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .steer input,
+  .steer textarea {
+    display: block;
+    width: 100%;
+    margin-top: 0.2rem;
+    padding: 0.5rem 0.7rem;
+    border: 2px solid #8a4a2b;
+    border-radius: 10px;
+    background: #fffaf0;
+    color: #43120f;
+    font: 400 1rem/1.4 var(--body); /* 16px: di bawah itu iPhone memperbesar halaman */
+    resize: none;
+  }
+  .steer :is(input, textarea):focus-visible {
+    outline: 3px solid #b3262b;
+    outline-offset: 1px;
+  }
+  .steer form .note {
+    color: #8c1f1f;
+  }
+  .steer .hint.note {
+    flex-basis: 100%;
+  }
+  .steer .count {
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
+    background: #fff3d9;
+    color: #43120f;
+    font-weight: 600;
   }
   .steer .hint {
     text-align: center;
@@ -903,6 +1248,49 @@
   .sheet h2 {
     font-size: 2.3rem;
     color: #b3262b;
+  }
+  .pindah {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+  }
+  .pindah .go {
+    padding-inline: 1.1rem;
+  }
+  /* Kartu pamit di depan gerbang yang sudah tertutup (gerbangnya z-index 50). */
+  .pamit {
+    position: fixed;
+    z-index: 51;
+    top: 50%;
+    left: 50%;
+    width: min(21rem, 100vw - 3rem);
+    display: grid;
+    justify-items: center;
+    gap: 0.8rem;
+    padding: 1.2rem 1.2rem 1.5rem;
+    translate: -50% -50%;
+    border: 6px solid #f2bb45;
+    outline: 3px solid #5a1216;
+    background: #fff3d9;
+    color: #43120f;
+    text-align: center;
+    animation: datang 0.4s 2.6s backwards;
+  }
+  .pamit h2 {
+    color: #b3262b;
+    font-size: 3rem;
+    line-height: 1.1;
+  }
+  @keyframes datang {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pamit {
+      animation-delay: 0.3s;
+    }
   }
   .places {
     list-style: none;

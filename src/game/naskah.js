@@ -25,6 +25,7 @@ export function naskah(id, i, guest) {
     const a = gift.accounts[i - 1]
     return [['judul', a.bank], ['tebal', a.number], ['isi', `a.n. ${a.holder}`]]
   }
+  if (id === 'prasmanan') return [['judul', 'Prasmanan'], ['isi', 'Ketuk hidangan untuk mengambil.']]
   if (id === 'penutup') return [['isi', closing.text], ['nama', `${couple.bride} & ${couple.groom}`]]
   return []
 }

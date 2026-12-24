@@ -25,3 +25,6 @@ dist-ssr
 
 # Daftar tamu berisi nama dan nomor WhatsApp: jangan ikut ke GitHub
 *.xlsx
+
+# Ucapan tamu saat dicoba di komputer sendiri
+data

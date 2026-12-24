@@ -1,11 +1,11 @@
 // Bunyi permainan: denting kecil buatan sendiri, dan musik adat dari YouTube.
 import { loadApi } from '../lib/music.js'
+import { volume } from './tata.js'
 
 export const LAGU = {
   minang: { id: 'ZmtZ0WmVwiM', judul: 'Musik Instrumen Talempong Minangkabau', oleh: 'Gastarana Group' },
   jawa: { id: 'Z0uovG6_XJY', judul: 'Gending Manten Adat Jawa Kebo Giro', oleh: 'Layang Sworo' },
 }
-const KERAS = 55
 const TUNE = {
   minang: { base: 466, scale: [0, 200, 400, 500, 700] }, // talempong
   jawa: { base: 540, scale: [0, 240, 480, 720, 960] }, // laras slendro
@@ -19,6 +19,8 @@ let ctx
 let player
 let ready = false
 let wanted = false
+let ducked = false
+let level = volume(99) // mulai sayup, lalu naik sesuai jarak
 
 // Baru diunduh setelah tamu mulai bermain, supaya tidak berebut jaringan dengan dunianya.
 // onState('playing' | 'paused' | 'error')
@@ -38,7 +40,7 @@ export function playMusic(host, onState) {
         events: {
           onReady: () => {
             ready = true
-            player.setVolume(KERAS)
+            player.setVolume(level)
             if (LAGU[adat].id !== loaded) player.cueVideoById(LAGU[adat].id)
             onState('paused')
             if (wanted) player.playVideo()
@@ -62,7 +64,15 @@ export function pauseMusic() {
   if (ready) player.pauseVideo()
 }
 // Musik mengecil saat tamu memainkan talempong, supaya nadanya tidak bertumpuk.
-export const duck = (on) => ready && player.setVolume(on ? 8 : KERAS)
+export const duck = (on) => (ducked = on)
+// Dipanggil berkala dengan jarak ke pemusik. Volumenya bergeser perlahan, tidak melompat.
+// ponytail: iPhone mengabaikan volume dari pemutar YouTube, jadi di sana kerasnya tetap. Perlu berkas audio sendiri untuk mengubahnya.
+export function hear(distance) {
+  const goal = ducked ? 8 : volume(distance)
+  if (!ready || goal === level) return
+  level += Math.sign(goal - level) * Math.min(Math.abs(goal - level), 6)
+  player.setVolume(level)
+}
 
 export function setTune(id) {
   if (id === adat) return

@@ -7,8 +7,9 @@ import { mat, mesh, ball, box, cyl, cone, outlined, canvasTexture, textTexture, 
 import { rumahGadang, rangkiang, atap } from './gadang.js'
 import { naskah, HURUF } from './naskah.js'
 import { papan } from './papan.js'
-import { PLACES, FRAMES, SHOTS, SPOTS, CHARACTERS, GATES, PLANG } from './tata.js'
+import { PLACES, FRAMES, SHOTS, SPOTS, RACKS, CHARACTERS, GATES, PLANG } from './tata.js'
 import { step } from './move.js'
+import { meja, tempatSampah, jamuan, TEMPAT_SAMPAH } from './prasmanan.js'
 import { createLife } from './life.js'
 import { scenery, HORIZON } from './scenery.js'
 
@@ -355,6 +356,13 @@ function decorate(id, g, variants, actors, boards, guest) {
     hang(2, 0.95, 0.6, 0.78, 1.35, 0.95)
     block(-0.95, 0.1, 1.05)
     block(0.95, 0, 0.9)
+  } else if (id === 'prasmanan') {
+    boards.meja = { minang: meja('minang'), jawa: meja('jawa') }
+    either(boards.meja.minang, boards.meja.jawa)
+    g.add(...tempatSampah())
+    hang(0, 0, 2.72, -0.62, 2.9, 0.9)
+    for (const x of [-1.5, -0.5, 0.5, 1.5]) block(x, -0.05, 0.75)
+    block(...TEMPAT_SAMPAH, 0.35)
   } else if (id === 'penutup') {
     either(pelaminan('minang', actors), pelaminan('jawa', actors))
     for (let x = -6; x <= 6; x += 2) block(x, -7.5, 2.4)
@@ -386,7 +394,8 @@ function petals(scene) {
   const seeds = Array.from({ length: n }, () => [Math.random() * 30 - 15, Math.random() * 9, Math.random() * 26 - 16, Math.random() * 6])
   return (t, around) => {
     seeds.forEach(([x, y, z, p], i) => {
-      dummy.position.set(around.x + x + Math.sin(t + p), 9 - ((y + t * 0.9) % 9), around.z + z)
+      // Terbawa angin ke timur, lalu muncul lagi dari barat.
+      dummy.position.set(around.x + ((x + t * 1.1 + 15) % 30) - 15 + Math.sin(t + p), 9 - ((y + t * 0.9) % 9), around.z + z)
       dummy.rotation.set(t + p, p, t * 0.7)
       dummy.updateMatrix()
       inst.setMatrixAt(i, dummy.matrix)
@@ -447,7 +456,7 @@ const chase = (pos, speed, goal, time, dt) => {
   }
 }
 
-export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, onMelati, sound }) {
+export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, onHold, onLaid, onMelati, sound }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   // HP mulai dari ketajaman sedang; layar kecil tidak memperlihatkan bedanya.
   let ratio = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.6 : 2)
@@ -525,6 +534,10 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
   spot.visible = false
   scene.add(spot)
   const life = createLife(scene, { colliders, markers, fx, reduced, guest, variants, sound, onMelati })
+  const buffet = PLACES.find((p) => p.id === 'prasmanan')
+  const food = jamuan(scene, { fx, reduced, colliders, sound, onHold, onLaid, bin: new THREE.Vector3(buffet.x + TEMPAT_SAMPAH[0], 0.8, buffet.z + TEMPAT_SAMPAH[1]) })
+  let adat = 'minang'
+  let picked = 0 // hidangan yang sedang ditunjuk di meja
   const velocity = new THREE.Vector2()
   let rise = 0 // laju naik saat melompat
   let salam = 0 // sisa waktu memberi salam
@@ -590,7 +603,7 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
       const room = Math.max(0, shot.w / 2 - dist * tan * camera.aspect)
       slide = shot.far ? Math.max(-room, Math.min(room, slide)) : 0
       want.set(shot.x + slide, shot.y, shot.z)
-      wantPos.set(shot.x + slide, shot.y + 0.25, shot.z + dist)
+      wantPos.set(shot.x + slide, shot.y + shot.up, shot.z + dist)
     } else if (player) {
       const p = player.position
       const spotlight = markers.find((m) => m.id === near)
@@ -792,6 +805,7 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
       if (dance > 0.02) player.rotation.y += Math.sin(life.step() * 0.5) * dt * 1.6 * dance
       player.userData.walk(dance > 0.02 ? life.step() : phase, Math.max(amount, dance * 0.35), t)
       if (dance > 0.02) sway(player, life.step(), dance)
+      food.update(dt, velocity.length() > 0.15)
       // Pemain mengecil lalu menghilang supaya tidak menutupi benda yang didekati.
       player.scale.setScalar(Math.max(0.001, 1 - zoom * 1.6))
       player.visible = zoom < 0.6
@@ -801,6 +815,12 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
       person.userData.walk(0, 0, t)
     }
 
+    // Hidangan yang ditunjuk terangkat dan berputar.
+    boards.meja[adat].userData.dishes.forEach((d, i) => {
+      const up = shot?.id === 'prasmanan' && i === picked ? 1 : 0
+      d.scale.setScalar(d.scale.x + (1.25 + up * 0.11 - d.scale.x) * Math.min(1, dt * 9))
+      if (!reduced) d.rotation.y += up * dt * 1.2
+    })
     markers.forEach((m, i) => {
       // Disembunyikan bila menghalangi: di layar pilih, di antara kamera dan karakter, atau sudah didatangi.
       const front = player ? m.z > player.position.z + 1.5 : m.z > 12
@@ -847,11 +867,20 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
     return hit ? FRAMES.findIndex(([x, y, w, h]) => Math.abs(hit.x - wall.x - x) < w / 2 + 0.12 && Math.abs(hit.y - y) < h / 2 + 0.12) + 1 : 0
   }
 
+  // Hidangan di titik layar ini. -1 bila tidak ada.
+  const dishAt = (clientX, clientY) => {
+    aim(clientX, clientY)
+    const near = boards.meja[adat].userData.dishes.map((d) => ray.ray.distanceToPoint(d.getWorldPosition(new THREE.Vector3()).add({ x: 0, y: 0.15, z: 0 })))
+    const best = near.indexOf(Math.min(...near))
+    return near[best] < 0.55 ? best : -1
+  }
+
   return {
     ready,
     input,
     keys,
     setAdat(id) {
+      adat = id
       for (const v of variants) for (const key in v) v[key].visible = key === id
       life.setAdat(id)
       renderer.shadowMap.needsUpdate = dirty = true
@@ -891,11 +920,11 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
         return
       }
       const m = markers.find((m) => m.id === (id === 'foto' ? 'penutup' : id))
-      const [x, y, z, w, h] = SHOTS[id][i]
+      const [x, y, z, w, h, up = 0.25] = SHOTS[id][i]
       const wide = id === 'galeri' && !i
       // Dari satu foto kembali ke dinding: mulai di sekitar foto itu.
       if (wide) slide = shot?.photo ? shot.x - m.x - x : shot ? slide : 0
-      shot = { x: m.x + x, y, z: PLACES.find((p) => p.id === m.id).z + z, w, h, far: wide ? 11 : undefined, photo: id === 'galeri' && i }
+      shot = { id, up, x: m.x + x, y, z: PLACES.find((p) => p.id === m.id).z + z, w, h, far: wide ? 11 : undefined, photo: id === 'galeri' && i }
       life.clear({ x: shot.x, z: shot.z, w: w + 0.8, far: 13 })
       // Tempat lain yang berdiri di antara kamera dan tujuan ikut disembunyikan.
       for (const o of markers) o.group.visible = o === m || Math.abs(o.group.position.x - shot.x) > Math.max(5, w / 2 + 2) || o.group.position.z < shot.z + 1 || o.group.position.z > shot.z + 12
@@ -929,6 +958,7 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
       player.visible = true
       const u = player.userData
       Object.assign(u, { greet: 1, lean: 0, squash: 0 })
+      food.hide()
       u.blob.position.y = 0.05
       u.walk(0, 0, 1)
       camera.clearViewOffset()
@@ -976,11 +1006,20 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
     choose(i) {
       chosen = i
       lineup.forEach((p, j) => (p.visible = j === i))
+      if (!player || player === lineup[i]) return
+      // Berganti baju di tempat, saat adatnya diganti di tengah jalan.
+      const { position, rotation, scale } = player
+      player = lineup[i]
+      player.position.copy(position)
+      player.rotation.copy(rotation)
+      player.scale.copy(scale)
+      food.carry(player)
     },
     start() {
       player = lineup[chosen]
       player.position.set(0, 0, 18.6) // tepat di gerbang: tombol Buka pertama langsung muncul
       player.rotation.y = Math.PI
+      food.carry(player)
     },
     // Ketuk tanah untuk berjalan ke sana, atau ketuk orang dan benda untuk menyapanya. Tahan untuk terus berjalan.
     tap(clientX, clientY, held) {
@@ -993,6 +1032,22 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
       if (hit) target = { x: hit.x, z: hit.z }
     },
     photoAt,
+    dishAt,
+    point: (i) => (picked = i),
+    hold: food.hold,
+    pick: food.pick,
+    put: food.put,
+    eat() {
+      food.eat()
+      if (Math.random() < 0.4) life.comment(player.position, 'Selamat makan!')
+    },
+    toss() {
+      food.toss()
+      life.comment(player.position, 'Sayang, jangan dibuang.')
+    },
+    fromMusic: () => (player ? Math.hypot(player.position.x - (RACKS[0][0] + RACKS[1][0]) / 2, player.position.z - RACKS[0][1]) : 99),
+    // Mengganti tulisan papan di depan pelaminan.
+    write: (blocks) => boards.penutup.userData.write(blocks),
     // Yang tidak perlu ditunggu tamu: huruf undangan, lalu foto kecil satu per satu.
     async furnish() {
       for (const list of [HURUF.filter((f) => !f.includes('Amiri')), HURUF.filter((f) => f.includes('Amiri'))]) {
@@ -1016,14 +1071,22 @@ export function createWorld(canvas, { reduced, guest, onNear, onSpot, onPhoto, o
     visit(id) {
       const m = markers.find((m) => m.id === id)
       if (!m) return
-      if (!m.done && !reduced && player) {
-        for (let i = 0; i < 26; i++) {
-          const color = [0xf6c453, 0xe8566f, 0xfff3d9, 0x4cae62][i % 4]
-          fx.emit(player.position.clone().setY(2.4), color, { up: 7, spread: 5, life: 1.4, gravity: 9, grow: 0, size: 0.9 })
-        }
-      }
+      if (!m.done) this.cheer()
       m.done = true
       m.glow.color.set(0x2f8f5b)
+    },
+    cheer(at = player.position) {
+      if (!reduced) {
+        for (let i = 0; i < 26; i++) {
+          const color = [0xf6c453, 0xe8566f, 0xfff3d9, 0x4cae62][i % 4]
+          fx.emit(at.clone().setY(2.4), color, { up: 7, spread: 5, life: 1.4, gravity: 9, grow: 0, size: 0.9 })
+        }
+      }
+    },
+    // Kedua mempelai menyambut ucapan yang baru dikirim.
+    thank() {
+      this.cheer(new THREE.Vector3(0, 0, -12.4))
+      sound(7)
     },
     pause(v) {
       paused = asleep = v

@@ -99,6 +99,37 @@ export async function rewrite() {
   }
 }
 
+// Angin dari barat. Hembusannya merambat melintasi halaman, jadi bendera, daun, dan rumput membungkuk bergiliran.
+// Dihitung kartu grafis: tiap titik hanya membawa angka 'sway', yaitu sejauh apa ia terdorong (0 = kaku).
+export const wind = { value: 0 }
+export const gust = (t, x, z) => 0.5 + 0.5 * Math.sin(t * 0.8 - x * 0.14 + z * 0.05) * Math.sin(t * 0.37 - x * 0.05 + 1) // rumus yang sama dengan di bawah
+export function windy(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.wind = wind
+    shader.vertexShader = `attribute float sway;\nuniform float wind;\n${shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      if (sway > 0.0) {
+        mat4 place = modelMatrix;
+        #ifdef USE_INSTANCING
+          place = modelMatrix * instanceMatrix;
+        #endif
+        vec3 at = (place * vec4(position, 1.0)).xyz;
+        float gust = 0.5 + 0.5 * sin(wind * 0.8 - at.x * 0.14 + at.z * 0.05) * sin(wind * 0.37 - at.x * 0.05 + 1.0);
+        float flutter = sin(wind * 3.4 - at.x * 1.6 + at.y * 1.3 + at.z * 0.7);
+        vec3 push = sway * vec3(0.7 * gust + 0.2 * flutter, -0.15 * gust, 0.75 * flutter * (0.35 + gust));
+        transformed += transpose(mat3(place)) * push / dot(place[0].xyz, place[0].xyz);
+      }`,
+    )}`
+  }
+  return material
+}
+// Menandai benda lentur. weight(x, y, z) menerima titik pada bentuk aslinya.
+export function flexible(m, weight) {
+  m.userData.sway = weight
+  return m
+}
+
 // Benda diam digabung per bahan supaya ringan digambar di HP.
 // Warna polos dipindah ke titik-titik bentuk, jadi banyak warna cukup sekali gambar.
 const painted = new Map()
@@ -107,7 +138,7 @@ function paint(m) {
   const key = `${m.type}${m.side}${m.fog}${m.gradientMap?.uuid}`
   if (!painted.has(key)) {
     const { side, fog, gradientMap } = m
-    painted.set(key, m.isMeshToonMaterial ? new THREE.MeshToonMaterial({ vertexColors: true, side, fog, gradientMap }) : new THREE.MeshBasicMaterial({ vertexColors: true, side, fog }))
+    painted.set(key, windy(m.isMeshToonMaterial ? new THREE.MeshToonMaterial({ vertexColors: true, side, fog, gradientMap }) : new THREE.MeshBasicMaterial({ vertexColors: true, side, fog })))
   }
   return painted.get(key)
 }
@@ -123,6 +154,12 @@ export function merge(group) {
     const geo = new THREE.BufferGeometry().copy(o.geometry) // clone() membangun bentuk bawaannya dulu, lalu membuangnya
     // Titik dipakai bersama antar sisi, jadi HP menghitung jauh lebih sedikit titik.
     if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()])
+    if (!geo.attributes.sway) {
+      const { count } = geo.attributes.position
+      const weight = o.userData.sway ?? o.parent?.userData.sway // garis tepi mengikuti bendanya
+      const at = geo.attributes.position
+      geo.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(count).map((_, i) => (weight ? Math.max(0, weight(at.getX(i), at.getY(i), at.getZ(i))) : 0)), 1))
+    }
     if (material !== o.material) {
       const n = geo.attributes.position.count
       const { r, g, b } = o.material.color
