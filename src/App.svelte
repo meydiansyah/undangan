@@ -17,7 +17,7 @@
   import Bunga from './lib/Bunga.svelte'
 
   // Initialize Vercel Analytics
-  inject()
+  inject({ mode: import.meta.env.DEV ? 'development' : 'production' })
 
   const guest = guestName()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
