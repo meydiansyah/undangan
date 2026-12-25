@@ -1,6 +1,7 @@
 <script>
   import { guestName } from './lib/guest.js'
   import { prepareMusic, playMusic, toggleMusic } from './lib/music.js'
+  import { inject } from '@vercel/analytics'
   import Cover from './lib/Cover.svelte'
   import Couple from './lib/Couple.svelte'
   import Verse from './lib/Verse.svelte'
@@ -14,6 +15,9 @@
   import MusicButton from './lib/MusicButton.svelte'
   import Stage from './lib/Stage.svelte'
   import Bunga from './lib/Bunga.svelte'
+
+  // Initialize Vercel Analytics
+  inject()
 
   const guest = guestName()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
