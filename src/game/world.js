@@ -1024,7 +1024,8 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       // Kamera yang ikut berputar: dorongan ke samping membelokkan pandangan, makin jauh dorongannya makin cepat.
       const { putar } = kamera
       const samping = kamera.id === 'mata' // dari mata sendiri, kiri dan kanan berarti melangkah ke samping; menolehnya dengan menggeser layar
-      const belok = putar && !samping ? Math.max(-1, Math.min(1, dx)) : 0
+      // Sedikit miring saat mendorong ke depan bukan berarti ingin berbelok: jempol bergerak melengkung.
+      const belok = putar && !samping ? Math.sign(dx) * Math.max(0, (Math.min(1, Math.abs(dx)) - 0.25) / 0.75) : 0
       belokan += (belok * Math.abs(belok) * 2 - belokan) * (1 - Math.exp(-dt * 10))
       const melangkah = dz || (samping && dx)
       if (melangkah && lihat.x) luruskan() // badannya menyusul ke arah yang sedang dilihat, pandangannya tetap
@@ -1383,9 +1384,15 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     input,
     keys,
     // Menggerakkan pandangan saja, sejauh geseran jari dalam piksel. Badan dan tempatnya tidak berubah.
-    toleh(dx, dy) {
-      lihat.x -= dx * 0.005
-      lihat.y = Math.max(-1, Math.min(0.9, lihat.y - dy * 0.005))
+    // Kamera di belakang karakter tidak bisa menoleh sendiri, jadi badannya ikut berbelok.
+    toleh(dx, dy, peka = 0.005) {
+      if (kamera.id === 'ikut') {
+        arah -= dx * peka
+        if (player) player.rotation.y -= dx * peka
+        return
+      }
+      lihat.x -= dx * peka
+      lihat.y = Math.max(-1, Math.min(0.9, lihat.y - dy * peka))
     },
     setKamera(id) {
       kamera = KAMERA.find((k) => k.id === id)

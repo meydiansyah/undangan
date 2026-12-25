@@ -21,7 +21,9 @@ let player
 let ready = false
 let wanted = false
 let ducked = false
-let level = volume(99) // mulai sayup, lalu naik sesuai jarak
+// Pengeras suara HP kecil: yang sayup di komputer tidak terdengar di sana.
+const SAYUP = matchMedia('(pointer: coarse)').matches ? 30 : 8
+let level = volume(99, SAYUP) // mulai sayup, lalu naik sesuai jarak
 
 // Baru diunduh setelah tamu mulai bermain, supaya tidak berebut jaringan dengan dunianya.
 // onState('playing' | 'paused' | 'error')
@@ -60,6 +62,10 @@ export function playMusic(host, onState) {
       onState('error')
     })
 }
+// Browser HP menahan musik yang tidak dimulai dari ketukan. Dipanggil tiap ketukan sampai musiknya benar-benar berbunyi.
+export function susulMusik() {
+  if (wanted && ready && ![1, 3].includes(player.getPlayerState())) player.playVideo()
+}
 export function pauseMusic() {
   wanted = false
   if (ready) player.pauseVideo()
@@ -69,7 +75,7 @@ export const duck = (on) => (ducked = on)
 // Dipanggil berkala dengan jarak ke pemusik. Volumenya bergeser perlahan, tidak melompat.
 // ponytail: iPhone mengabaikan volume dari pemutar YouTube, jadi di sana kerasnya tetap. Perlu berkas audio sendiri untuk mengubahnya.
 export function hear(distance) {
-  const goal = ducked ? 8 : volume(distance)
+  const goal = ducked ? 8 : volume(distance, SAYUP)
   if (!ready || goal === level) return
   level += Math.sign(goal - level) * Math.min(Math.abs(goal - level), 6)
   player.setVolume(level)
@@ -88,7 +94,10 @@ export function setTune(id) {
 export function wakeSound(on = true) {
   try {
     ctx ??= new AudioContext()
-    if (on) ctx.resume()
+    if (!on || ctx.state === 'running') return
+    // iPhone: tetap berbunyi walau tombol senyapnya aktif, sama seperti musiknya.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'
+    ctx.resume().catch(() => {})
   } catch {
     // Tanpa Web Audio, permainan tetap jalan tanpa denting.
   }
@@ -119,18 +128,21 @@ const AYAM = {
   kaget: [[4.07, 1.24]],
   kokok: [[5.36, 2.16]],
 }
-let rekaman // baru diunduh saat ayam pertama kali bersuara, jadi tidak memperlambat pembukaan
-// jarak menentukan kerasnya, sisi (kiri negatif) menentukan arahnya.
-export function ayam(jenis, jarak, sisi) {
-  const keras = dengar(jenis === 'kokok' ? jarak * 0.6 : jarak) * (jenis === 'petok' ? 0.75 : 0.45)
-  if (ctx?.state !== 'running' || keras < 0.01) return
-  const siap = !!rekaman?.duration
+let rekaman // diunduh setelah tamu mulai bermain, jadi tidak memperlambat pembukaan
+export function siapkanAyam() {
+  if (!ctx) return
   rekaman ??= fetch(rekamanAyam)
     .then((r) => r.arrayBuffer())
     .then((b) => ctx.decodeAudioData(b))
     .then((b) => (rekaman = b))
-    .catch(() => {}) // jaringan putus: ayamnya diam saja
-  if (!siap) return
+    .catch(() => (rekaman = undefined)) // jaringan putus: dicoba lagi saat ayam berikutnya bersuara
+}
+// jarak menentukan kerasnya, sisi (kiri negatif) menentukan arahnya.
+export function ayam(jenis, jarak, sisi) {
+  const keras = dengar(jenis === 'kokok' ? jarak * 0.6 : jarak) * (jenis === 'petok' ? 0.75 : 0.45)
+  if (ctx?.state !== 'running' || keras < 0.01) return
+  siapkanAyam()
+  if (!rekaman?.duration) return
   const potongan = AYAM[jenis]
   const [mulai, lama] = potongan[Math.floor(Math.random() * potongan.length)]
   const arah = ctx.createStereoPanner()

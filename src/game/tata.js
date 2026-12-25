@@ -39,8 +39,8 @@ export const PAYUNG = pairs([6.4, 11.1])
 export const TREES = [[-22, 11, true], [22, 11, true], [-23.5, -2, false], [23.5, -2, false], [-22, -16.5, true], [23.5, -16, true]]
 export const RACKS = [[11.4, -3.3], [13.8, -3.3]]
 export const GENDANG = [16.2, -3.3] // dimainkan tamu yang ingin ikut bermusik
-// Volume musik (0-100) menurut jarak ke para pemusik: penuh di dekatnya, sayup di gerbang.
-export const volume = (jarak) => Math.round(8 + 82 * Math.max(0, 1 - Math.max(0, jarak - 3) / 26) ** 1.6)
+// Volume musik (0-100) menurut jarak ke para pemusik: penuh di dekatnya, `sayup` di gerbang.
+export const volume = (jarak, sayup = 8) => Math.round(sayup + (90 - sayup) * Math.max(0, 1 - Math.max(0, jarak - 3) / 26) ** 1.6)
 // Keras suara ayam (0-1) menurut jaraknya: hilang setelah 18 satuan.
 export const dengar = (jarak) => Math.max(0, 1 - Math.max(0, jarak - 2) / 16) ** 1.5
 export const GATES = [-3.4, 3.4]
@@ -48,8 +48,8 @@ export const GATES = [-3.4, 3.4]
 export const KAMERA = [
   { id: 'tetap', name: 'Tetap', kabar: 'Kamera tetap menghadap pelaminan.' },
   { id: 'jauh', name: 'Dari jauh', kabar: 'Kamera dari jauh.' },
-  { id: 'ikut', name: 'Di belakang', kabar: 'Kamera terkunci di belakang karakter. Geser ke samping untuk berbelok.', putar: true },
-  { id: 'mata', name: 'Mata sendiri', kabar: 'Geser layar untuk menoleh, pakai tuas untuk berjalan.', putar: true },
+  { id: 'ikut', name: 'Di belakang', kabar: 'Kamera terkunci di belakang karakter. Geser ke samping untuk berbelok.', sentuh: 'Sisi kiri layar untuk berjalan, sisi kanan untuk berbelok.', putar: true },
+  { id: 'mata', name: 'Mata sendiri', kabar: 'Geser layar untuk menoleh, pakai tuas untuk berjalan.', sentuh: 'Sisi kiri layar untuk berjalan, sisi kanan untuk menoleh.', putar: true },
 ]
 export const PLANG = -7.6 // papan selamat datang, di sebelah kiri gapura
 export const CHICKENS = [[-20.5, 9.8], [20.5, 9.8], [-8, 18.6], [8.5, 18.6]]

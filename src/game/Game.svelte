@@ -9,7 +9,7 @@
   import { WARNA, KULIT, RAMBUT, BIBIR, KEPALA, BAJU, BAWAH, CORAK, MUKA, MATA, ALIS, MULUT, KUMIS, KACAMATA, HIAS, BADAN, TINGGI, JALAN, TOKOH, dasar, mirip, sah, acak } from './rupa.js'
   import { POSE } from './pose.js'
   import { dorong } from './move.js'
-  import { wakeSound, ting, ayam, playMusic, pauseMusic, setTune, duck, hear, LAGU } from './sound.js'
+  import { wakeSound, ting, ayam, siapkanAyam, playMusic, susulMusik, pauseMusic, setTune, duck, hear, LAGU } from './sound.js'
 
   // Dunia 3D diunduh di balik gerbang pembuka (game/index.html).
   let { opening } = $props()
@@ -100,7 +100,7 @@
             onTimang: timed,
             onJam: () => tell(`Akad nikah ${events.akad.day}, ${events.akad.date} ${events.akad.month}, ${events.akad.time}.`),
             sound: ting,
-            suara: (...bunyi) => music !== 'paused' && ayam(...bunyi), // ikut diam saat musiknya dijeda
+            suara: (...bunyi) => !senyap && ayam(...bunyi), // ikut diam saat tamu menjeda musiknya
           })
           gerbang.tahap(6, 'Menyalakan obor')
           wakeSound(false)
@@ -119,8 +119,6 @@
           if (!langsung) return
           start()
           read('gerbang') // papan "Selamat datang" atas nama tamu
-          // Peramban bisa menahan musik sampai sentuhan pertama.
-          if (!thrifty) addEventListener('pointerdown', () => music !== 'playing' && (wakeSound(), startMusic()), { once: true })
         }, 500)
         world.furnish().then(keep)
       })
@@ -179,7 +177,8 @@
   function setKamera(id) {
     kamera = id
     world.setKamera(id)
-    tell(KAMERA.find((k) => k.id === id).kabar)
+    const { kabar, sentuh } = KAMERA.find((k) => k.id === id)
+    tell((coarse && sentuh) || kabar)
     try {
       localStorage.setItem('kamera', id)
     } catch {
@@ -244,6 +243,16 @@
   })
   // Jaringan sangat lambat atau hemat data: musik menunggu tombolnya ditekan.
   const thrifty = navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType)
+  let senyap = thrifty // tamu sendiri yang menjeda; ditahan browser tidak termasuk
+  // Browser baru mengizinkan bunyi saat jari diangkat, bukan saat menyentuh, dan bisa menahannya lagi setelah pindah aplikasi.
+  // Karena itu dicoba di setiap ketukan, tidak hanya yang pertama.
+  $effect(() => {
+    if (!playing) return
+    const bangun = () => (wakeSound(), susulMusik())
+    const ketuk = ['pointerup', 'touchend', 'click', 'keydown']
+    for (const k of ketuk) addEventListener(k, bangun, true)
+    return () => ketuk.forEach((k) => removeEventListener(k, bangun, true))
+  })
   function start() {
     wakeSound()
     if (!world) return
@@ -258,6 +267,7 @@
     let host = ytWrap.firstChild
     if (!host) ytWrap.append((host = document.createElement('div')))
     playMusic(host, (state) => (music = state))
+    siapkanAyam()
   }
   $effect(() => {
     duck(pads)
@@ -498,7 +508,11 @@
     } else if (n === 1) tell(`Melati pertama! Cari ${MELATI - 1} lagi di pelataran.`)
   }
 
-  const toggleMusic = () => (music === 'playing' ? pauseMusic() : startMusic())
+  function toggleMusic() {
+    senyap = music === 'playing'
+    if (senyap) pauseMusic()
+    else startMusic()
+  }
   // Tab disembunyikan: musik ikut diam, lalu berlanjut saat kembali.
   let resume = false
   function hidden() {
@@ -604,15 +618,19 @@
     if (!open) {
       canvas.style.cursor = ''
       const from = ketukan.get(e.pointerId)
-      if (from && Math.hypot(x - from.x, y - from.y) > 12) {
+      const jempol = e.pointerType === 'touch'
+      if (from && Math.hypot(x - from.x, y - from.y) > (jempol ? 8 : 12)) {
         ketukan.delete(e.pointerId)
-        // Dari mata sendiri, menggeser layar berarti menoleh. Berjalannya dengan tuas.
-        if (kamera === 'mata' && !reach.menari) menoleh.set(e.pointerId, { x, y })
+        // Kamera yang ikut berputar: jempol kiri berjalan, jempol kanan menggerakkan pandangan. Tetikus di mata sendiri selalu menoleh.
+        const kanan = tuas || from.x > innerWidth * 0.45
+        if (!reach.menari && (jempol ? kanan && kamera !== 'tetap' && kamera !== 'jauh' : kamera === 'mata')) menoleh.set(e.pointerId, { x, y })
         else genggam(e, from.x, from.y)
       }
       const lalu = menoleh.get(e.pointerId)
       if (lalu) {
-        world.toleh(x - lalu.x, y - lalu.y)
+        // Di HP jempol hanya punya setengah layar: sekali usap selebar itu kira-kira setengah putaran.
+        if (jempol) world.toleh(x - lalu.x, y - lalu.y, Math.PI / Math.max(320, Math.min(innerWidth, 640)))
+        else world.toleh(x - lalu.x, y - lalu.y)
         Object.assign(lalu, { x, y })
         canvas.style.cursor = 'grabbing'
       }
@@ -776,7 +794,7 @@
 
   // Tuas arah. Bisa dipegang di tempatnya, atau muncul di bawah jari yang menggeser pelataran. Bila jari keluar dari
   // lingkarannya, tuasnya ikut, jadi berbalik arah cukup dengan geseran pendek.
-  const TUAS = 56 // jari-jari
+  const TUAS = 62 // jari-jari
   let tuas = $state.raw(null) // { id, x, y } jari yang memegang dan titik tengahnya
   function genggam(e, x, y) {
     if (tuas) return
@@ -810,11 +828,25 @@
     if (e.pointerType !== 'touch') return
     jari.set(e.pointerId, { tombol: tombolDi(e.target) })
     if (jari.size > 1) for (const j of jari.values()) j.ramai = true
+    // Jempol kanan beristirahat di atas tombol: mengusap dari sana tetap menggerakkan kamera, mengetuknya tetap menekan tombol.
+    if (!open && !rias && e.target.closest?.('.acts, .prompt')) ketukan.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  }
+  function usap(e) {
+    geser(e)
+    if (e.target === canvas || !(ketukan.has(e.pointerId) || menoleh.has(e.pointerId))) return
+    drag(e)
+    const j = jari.get(e.pointerId)
+    if (j && !ketukan.has(e.pointerId)) j.usapan = true
   }
   function naik(e) {
     if (e.pointerId === tuas?.id) release()
     const j = jari.get(e.pointerId)
     jari.delete(e.pointerId)
+    if (e.target !== canvas) {
+      ketukan.delete(e.pointerId)
+      menoleh.delete(e.pointerId)
+    }
+    if (j?.usapan) return void (ditekan = performance.now())
     if (e.type !== 'pointerup' || !j?.ramai || !j.tombol || tombolDi(document.elementFromPoint(e.clientX, e.clientY)) !== j.tombol) return
     ditekan = performance.now()
     j.tombol.click()
@@ -827,7 +859,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => world?.keys.clear()} onpointerdowncapture={turun} onpointermove={geser} onpointerup={naik} onpointercancel={naik} onclickcapture={sekali} />
+<svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => world?.keys.clear()} onpointerdowncapture={turun} onpointermove={usap} onpointerup={naik} onpointercancel={naik} onclickcapture={sekali} />
 <svelte:document onvisibilitychange={hidden} />
 
 <canvas
@@ -1041,7 +1073,7 @@
     style:top={tuas && `${tuas.y - TUAS}px`}
     onpointerdown={stick}
   >
-    <i style:translate="{knob.x * 34}px {knob.y * 34}px"></i>
+    <i style:translate="{knob.x * 38}px {knob.y * 38}px"></i>
   </div>
 
   <div class="prompt" aria-live="polite">
@@ -1049,7 +1081,7 @@
     {#if near}
       <button class="go" type="button" onclick={() => read(near.id)}>Buka {near.name}</button>
     {:else if visited.length === 0}
-      <p class="hint">{kamera === 'mata' ? (coarse ? 'Tuas untuk berjalan, geser layar untuk menoleh.' : 'Panah untuk berjalan, seret layar untuk menoleh.') : coarse ? 'Geser layar untuk berjalan.' : 'Tekan panah atau seret layar.'}</p>
+      <p class="hint">{kamera === 'mata' ? (coarse ? 'Sisi kiri untuk berjalan, sisi kanan untuk menoleh.' : 'Panah untuk berjalan, seret layar untuk menoleh.') : coarse ? 'Geser layar untuk berjalan.' : 'Tekan panah atau seret layar.'}</p>
     {/if}
   </div>
   {/if}
@@ -1304,7 +1336,7 @@
   .masuk > * {
     white-space: nowrap;
   }
-  @media (max-width: 359px) {
+  @media (max-width: 379px) {
     .masuk {
       gap: 0.6rem;
     }
@@ -1847,14 +1879,21 @@
     position: fixed;
     left: 1.1rem;
     bottom: max(1.2rem, env(safe-area-inset-bottom));
-    width: 112px;
-    height: 112px;
+    width: 124px;
+    height: 124px;
     display: grid;
     place-items: center;
     border: 2px solid rgb(138 74 43 / 0.7);
     border-radius: 50%;
     background: rgb(255 243 217 / 0.55);
     touch-action: none;
+  }
+  /* Jempol yang meleset sedikit dari lingkarannya tetap memegang tuas. */
+  .stick::before {
+    content: '';
+    position: absolute;
+    inset: -18px;
+    border-radius: 50%;
   }
   .stick.aktif {
     bottom: auto;
@@ -1873,8 +1912,8 @@
     -webkit-touch-callout: none;
   }
   .stick i {
-    width: 50px;
-    height: 50px;
+    width: 56px;
+    height: 56px;
     border: 2px solid #5a1216;
     border-radius: 50%;
     background: #f2bb45;
@@ -1882,7 +1921,7 @@
   .prompt {
     position: fixed;
     right: 1rem;
-    left: calc(112px + 1.8rem);
+    left: calc(124px + 1.8rem);
     bottom: max(2.3rem, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
@@ -1899,13 +1938,13 @@
     animation: pop 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
   }
   .prompt .go {
-    padding-inline: clamp(1rem, 7vw, 1.8rem);
+    padding-inline: clamp(1rem, 5vw, 1.8rem);
     white-space: nowrap;
   }
-  @media (max-width: 359px) {
+  @media (max-width: 379px) {
     .prompt .go {
       padding-inline: 0.6rem;
-      font-size: 0.92rem;
+      font-size: min(0.92rem, 4.3vw);
     }
   }
   @keyframes pop {
@@ -1913,6 +1952,9 @@
       scale: 0.7;
       opacity: 0;
     }
+  }
+  .prompt .hint {
+    pointer-events: none;
   }
   .hint {
     padding: 0.5rem 0.8rem;
