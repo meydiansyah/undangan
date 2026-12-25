@@ -48,6 +48,17 @@ export function langkah(pos, dx, dz, colliders) {
   return Math.min(kanan, kiri) < Infinity ? serong(pos, len, kanan <= kiri ? 1 : -1) : step(pos, dx, dz, colliders)
 }
 
+// Sejauh mana kamera bisa mundur dari p ke arah (sx, sz) sebelum menabrak salah satu benda.
+export function mundur(p, sx, sz, jauh, colliders) {
+  for (const c of colliders) {
+    const r = c.r + 0.3
+    const maju = (c.x - p.x) * sx + (c.z - p.z) * sz
+    const samping = (c.x - p.x) * sz - (c.z - p.z) * sx
+    if (maju > 0 && Math.abs(samping) < r) jauh = Math.min(jauh, maju - Math.sqrt(r * r - samping * samping))
+  }
+  return Math.max(1, jauh)
+}
+
 // Titik di luar pelataran ditarik ke tepinya.
 function dalam({ x, z }) {
   const k = Math.min(1, (LIMIT - 0.05) / Math.hypot(x, z))

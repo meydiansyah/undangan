@@ -83,8 +83,11 @@ export function tree(flowering, seg = 12) {
 
 /* ---------- langit ---------- */
 
-// Belahan langit utara saja, sebab kamera selalu menghadap ke sana.
-function sky(scene) {
+// Belahan langit utara, yang dihadapi kamera biasa. Belahan selatan adalah cerminannya tanpa matahari, jadi sambungannya rapat.
+let benihLangit
+function sky(scene, utara = true) {
+  if (utara) benihLangit = seed
+  else seed = benihLangit
   const map = canvasTexture(2048, 1024, (g, w, h) => {
     const X = (deg) => ((deg + 90) / 180) * w
     const Y = (deg) => h - (deg / 90) * h
@@ -101,22 +104,23 @@ function sky(scene) {
       g.fillRect(rand() * w, rand() ** 1.4 * h * 0.5, 2, 2)
     }
     // Berkas cahaya dan pendar matahari.
-    g.save()
-    g.translate(sx, sy)
-    for (let i = 0; i < 13; i++) {
-      const ray = g.createLinearGradient(0, 0, 0, -620)
-      ray.addColorStop(0, 'rgba(255,232,170,0.24)')
-      ray.addColorStop(1, 'rgba(255,214,160,0)')
+    if (utara) {
       g.save()
-      g.rotate((i - 6) * 0.25 + 0.06)
-      g.fillStyle = ray
-      g.beginPath()
-      g.moveTo(-6, 0)
-      g.lineTo(-24 - (i % 3) * 16, -620)
-      g.lineTo(24 + (i % 2) * 22, -620)
-      g.lineTo(6, 0)
-      g.fill()
-      g.restore()
+      g.translate(sx, sy)
+      for (let i = 0; i < 13; i++) {
+        const ray = g.createLinearGradient(0, 0, 0, -620)
+        ray.addColorStop(0, 'rgba(255,232,170,0.24)')
+        ray.addColorStop(1, 'rgba(255,214,160,0)')
+        g.save()
+        g.rotate((i - 6) * 0.25 + 0.06)
+        g.fillStyle = ray
+        g.beginPath()
+        g.moveTo(-6, 0)
+        g.lineTo(-24 - (i % 3) * 16, -620)
+        g.lineTo(24 + (i % 2) * 22, -620)
+        g.lineTo(6, 0)
+        g.fill()
+        g.restore()
     }
     for (const [r, c] of [[300, '255,186,110'], [130, '255,236,180']]) {
       const glow = g.createRadialGradient(0, 0, 10, 0, 0, r)
@@ -130,6 +134,7 @@ function sky(scene) {
     g.arc(0, 0, 40, 0, Math.PI * 2)
     g.fill()
     g.restore()
+    }
 
     // Awan tipis yang tertarik angin.
     for (let i = 0; i < 46; i++) {
@@ -165,7 +170,8 @@ function sky(scene) {
   map.wrapS = THREE.RepeatWrapping
   map.repeat.x = -1 // dilihat dari dalam, jadi dibalik
   const dome = new THREE.SphereGeometry(420, 40, 20, Math.PI, Math.PI, 0, Math.PI / 2 + 0.06)
-  const m = mesh(dome, basic(0xffffff, { map, side: THREE.BackSide, fog: false, depthWrite: false }))
+  if (!utara) dome.scale(1, 1, -1)
+  const m = mesh(dome, basic(0xffffff, { map, side: utara ? THREE.BackSide : THREE.FrontSide, fog: false, depthWrite: false }))
   m.renderOrder = 1 // digambar terakhir, hanya di bagian yang tidak tertutup benda
   scene.add(m)
 }
@@ -313,6 +319,45 @@ function candi(s) {
   return g
 }
 
+// Pulau kecil berpantai, dengan beberapa pohon kelapa.
+function pulau(s) {
+  const isle = new THREE.Group()
+  const beach = cyl(8, 9, 0.5, 0xf3d9a2, 0, -0.45, 0, 20)
+  const green = mesh(new THREE.SphereGeometry(6, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), 0x5fa552, 0.6, -0.3, 0)
+  green.scale.set(1, 0.6, 0.8)
+  const knob = mesh(new THREE.SphereGeometry(3.4, 10, 6), 0x7fbf5f, -2, 1.6, 0.8)
+  isle.add(beach, green, knob)
+  for (const [px, pz, h] of [[-5.5, 2.5, 5], [4.5, 3, 6], [-3, -2, 7], [2, 0, 8]]) {
+    const p = palm(h, px * 0.2)
+    p.position.set(px, 0, pz)
+    isle.add(p)
+  }
+  isle.scale.setScalar(s)
+  return isle
+}
+
+// Sisi selatan: langit, kelapa di pantai, dan pulau. Dibuat hanya bila kameranya bisa berputar ke sana.
+export function selatan(scene) {
+  const g = new THREE.Group()
+  sky(g, false)
+  const benda = new THREE.Group()
+  const taruh = (obj, x, z) => {
+    obj.position.set(x, 0, z)
+    obj.rotation.y = rand() * 6
+    benda.add(obj)
+  }
+  for (let i = 0; i < 13; i++) {
+    const a = -0.95 + (i / 12) * 1.9
+    const r = between(28.5, 32)
+    taruh(palm(between(4.5, 7.5), between(-1.3, 1.3)), Math.sin(a) * r, Math.cos(a) * r)
+  }
+  for (const [x, z, s] of [[-70, 95, 1.4], [38, 128, 1.9], [-14, 175, 1.6], [104, 78, 1.3], [-140, 60, 1.8]]) taruh(pulau(s), x, z)
+  benda.traverse((o) => (o.castShadow = o.receiveShadow = false))
+  g.add(merge(benda))
+  scene.add(g)
+  return g
+}
+
 /* ---------- susunan ---------- */
 
 export function horizon(scene, { reduced, variants }) {
@@ -370,19 +415,7 @@ export function horizon(scene, { reduced, variants }) {
 
   // Pulau kecil di teluk.
   for (const [x, z, s] of [[-58, -72, 1], [-96, -128, 1.7], [-46, -158, 1.3], [-120, -60, 1.5]]) {
-    const isle = new THREE.Group()
-    const beach = cyl(8, 9, 0.5, 0xf3d9a2, 0, -0.45, 0, 20)
-    const green = mesh(new THREE.SphereGeometry(6, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), 0x5fa552, 0.6, -0.3, 0)
-    green.scale.set(1, 0.6, 0.8)
-    const knob = mesh(new THREE.SphereGeometry(3.4, 10, 6), 0x7fbf5f, -2, 1.6, 0.8)
-    isle.add(beach, green, knob)
-    for (const [px, pz, h] of [[-5.5, 2.5, 5], [4.5, 3, 6], [-3, -2, 7], [2, 0, 8]]) {
-      const p = palm(h, px * 0.2)
-      p.position.set(px, 0, pz)
-      isle.add(p)
-    }
-    isle.scale.setScalar(s)
-    put(isle, [x, 0, z])
+    put(pulau(s), [x, 0, z])
   }
 
   // Kelapa di pantai dan di pematang, pohon di kaki bukit.

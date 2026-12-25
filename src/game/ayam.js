@@ -1,5 +1,7 @@
 // Ayam: berkeliaran, kabur sampai kehabisan napas, lalu bisa ditangkap, diangkat, dan dilempar. Mendaratnya selalu selamat.
 import * as THREE from 'three'
+import { raih } from './people.js'
+import { halus } from './tari.js'
 import { ball, cyl, cone, merge } from './toon.js'
 import { step } from './move.js'
 import { CHICKENS } from './tata.js'
@@ -39,7 +41,13 @@ function chicken(color) {
   return { p, wings }
 }
 
-export function createAyam(scene, { colliders, fx, reduced, sound, suara }) {
+// Lama gerakan (detik): menangkap, saat ayam dilepas dalam ayunan, dan saat tangan turun lagi. RAIH = bagian menangkap yang dipakai membungkuk.
+const AMBIL = 0.9
+const RAIH = 0.42
+const LEPAS = 0.32
+const USAI = 0.7
+
+export function createAyam(scene, { colliders, fx, reduced, sound, suara, hadap, onTangkap }) {
   const colors = [0xd98a3f, 0xfff0dc, 0xc4643a, 0xfff0dc]
   const list = CHICKENS.map(([x, z], i) => {
     const c = { ...chicken(colors[i]), color: colors[i], goal: null, wait: rnd(0, 2), home: { x, z }, phase: 0, flap: 0, breath: NAPAS, fly: null, petok: rnd(0.5, 4) }
@@ -53,6 +61,25 @@ export function createAyam(scene, { colliders, fx, reduced, sound, suara }) {
   let high = false
   let near = null
   let lift = 0 // 0 dipeluk, 1 di atas kepala
+  let ambil = 1 // jalannya menangkap: membungkuk meraih (sampai RAIH), lalu tegak membawa ayamnya (1)
+  let lempar = 0 // detik sejak mulai mengayun; 0 = tidak sedang melempar
+  let dekat = 0 // 1 bila dilihat dari mata pemain: ayamnya dipegang di depan pandangan
+  const asal = new THREE.Vector3() // tempat ayam saat ditangkap
+  const bungkuk = () => (!held || ambil >= 1 ? 0 : ambil < RAIH ? halus(ambil / RAIH) : 1 - halus((ambil - RAIH) / (1 - RAIH)))
+  // Ancang-ancang ke belakang (1), lalu dorongan ke depan (-1.2) tepat sebelum dilepas.
+  const ayunan = () => {
+    const a = Math.min(1, lempar / LEPAS)
+    return a < 0.65 ? halus(a / 0.65) : 1 - 2.2 * halus((a - 0.65) / 0.35)
+  }
+  // Kedua tangan menuju sisi kiri dan kanan sebuah titik, sejauh lengannya sampai.
+  const pegang = (x, y, z, k) => {
+    for (const i of [0, 1]) {
+      const s = i ? 1 : -1
+      const v = [x + s * 0.27 - s * 0.31, y - 1.12, z]
+      const jauh = Math.min(1, 1.1 / Math.hypot(...v))
+      raih(owner, s * 0.31 + v[0] * jauh, 1.12 + v[1] * jauh, v[2] * jauh, k, i)
+    }
+  }
   const feathers = (p, color, n) => {
     if (!reduced) for (let i = 0; i < n; i++) fx.emit(p, i % 3 ? color : 0xffffff, { up: 2.6, spread: 3.4, life: 1.1, gravity: 3, grow: 0, size: 0.6 })
   }
@@ -88,8 +115,12 @@ export function createAyam(scene, { colliders, fx, reduced, sound, suara }) {
       c.flap = 0.9
       c.goal = null
       feathers(c.p.position.clone().setY(0.6), c.color, 8)
+      asal.copy(c.p.position).setY(0)
+      ambil = reduced ? 1 : 0
+      lempar = 0
+      onTangkap(asal)
       owner.userData.rig.add(c.p)
-      owner.rotation.y = 0 // menghadap kamera, supaya ayamnya terlihat
+      if (reduced) owner.rotation.y = hadap()
       sound(3)
       suara('kaget', 0, 0)
     },
@@ -98,16 +129,62 @@ export function createAyam(scene, { colliders, fx, reduced, sound, suara }) {
       if (held) held.flap = 0.6
       sound(high ? 4 : 2)
     },
-    toss: () => free(8, high ? 5.5 : 6.5),
+    // Diayun dulu, dilepas di hold().
+    toss() {
+      if (!held || lempar) return
+      if (reduced) return free(8, high ? 5.5 : 6.5)
+      ambil = 1
+      lempar = 0.001
+    },
+    // Untuk kamera mata: seberapa membungkuk, mengayun, memeluk, dan mengangkat, dan letak ayam yang sedang diraih.
+    sikap: () => ({ bungkuk: bungkuk(), ayun: held && lempar ? ayunan() : 0, peluk: held && ambil >= RAIH ? 1 - lift : 0, lift: held ? lift : 0, asal }),
     release: () => free(1.6, 1.2),
     // Dipanggil setelah gerak badan dihitung, supaya kedua tangan memegang ayamnya.
-    hold(dt, t) {
-      if (!held) return
-      lift += ((high ? 1 : 0) - lift) * (reduced ? 1 : Math.min(1, dt * 9))
+    hold(dt, t, mata) {
+      dekat += ((mata ? 1 : 0) - dekat) * Math.min(1, dt * 10)
+      if (lempar && (lempar += dt) > USAI) lempar = 0
+      if (!held) {
+        // Tangan masih terulur sesaat setelah ayamnya terbang.
+        if (lempar) pegang(0, 1.6, 0.95, 1 - halus((lempar - LEPAS) / (USAI - LEPAS)))
+        return
+      }
+      const { rig, arms, legs } = owner.userData
       const { p } = held
-      p.position.set(0, 0.62 + lift * 1.75, 0.6 - lift * 0.6 + Math.sin(lift * Math.PI) * 0.35)
+      const campur = (a, b, k) => a + (b - a) * k
+      ambil = Math.min(1, ambil + dt / AMBIL)
+      lift += ((high ? 1 : 0) - lift) * (reduced ? 1 : Math.min(1, dt * 7))
+      const ayun = lempar ? ayunan() : 0
+      const y = campur(0.62 + lift * 1.75, 0.95 + lift * 0.4, dekat) - ayun * 0.22
+      const z = campur(0.6 - lift * 0.6 + Math.sin(lift * Math.PI) * 0.35, 1.2 + lift * 0.1, dekat) - ayun * 0.25
+      p.position.set(0, y, z)
       p.rotation.set(0, (1 - lift) * 0.5, reduced ? 0 : Math.sin(t * 5) * 0.05)
-      owner.userData.arms.forEach((arm, i) => arm.rotation.set(-1.15 - lift * 1.55, 0, (i ? 1 : -1) * (-0.12 + lift * 0.42)))
+      arms.forEach((arm, i) => arm.rotation.set(-1.15 - lift * 1.55, 0, (i ? 1 : -1) * (-0.12 + lift * 0.42)))
+      let k = dekat
+      if (ambil < 1) {
+        // Mendekat selangkah, membungkuk, dan meraih ayamnya di tanah, lalu tegak sambil membawanya.
+        const dx = asal.x - owner.position.x
+        const dz = asal.z - owner.position.z
+        const d = Math.hypot(dx, dz)
+        if (ambil < RAIH) {
+          turnTo(owner, Math.atan2(dx, dz), dt * 14)
+          if (d > 1) {
+            const maju = ((d - 1) / d) * Math.min(1, dt * 10)
+            const to = step(owner.position, dx * maju, dz * maju, colliders)
+            owner.position.x = to.x
+            owner.position.z = to.z
+          }
+        } else turnTo(owner, hadap(), dt * 9)
+        const b = bungkuk() * (1 - dekat) // dari mata sendiri, kameranya yang merunduk
+        rig.rotation.x += 0.5 * b
+        legs.forEach((leg) => (leg.rotation.x -= 0.5 * b))
+        owner.updateMatrixWorld(true)
+        const angkat = halus(Math.max(0, (ambil - RAIH) / (1 - RAIH)))
+        p.position.lerpVectors(rig.worldToLocal(asal.clone()), p.position, angkat)
+        k = Math.max(k, 1 - angkat) * Math.min(1, ambil / RAIH + angkat)
+      }
+      if (lempar) k = Math.max(k, Math.min(1, lempar * 12))
+      if (k > 0.01) pegang(p.position.x, p.position.y + 0.38, p.position.z - 0.08, k)
+      if (lempar >= LEPAS) free(8, high ? 5.5 : 6.5)
     },
     update(dt, beat, at) {
       near = null

@@ -19,7 +19,8 @@ const ring = (n, r, make) => Array.from({ length: n }, (_, i) => make(Math.cos((
 // Minuman digambar sebagai cairannya saja. Gelasnya bening dan dipasang di sepiring().
 const cair = (m) => ((m.userData.sifat = 'cair'), m)
 const apung = (m) => ((m.userData.sifat = 'apung'), m)
-const glass = (bottom, top) => [cair(cyl(0.13, 0.11, 0.16, bottom, 0, 0.12, 0, 14)), cair(cyl(0.155, 0.13, 0.2, top, 0, 0.3, 0, 14))]
+const atas = (m) => ((m.userData.atas = true), m)
+const glass = (bottom, top) => [cair(cyl(0.13, 0.11, 0.16, bottom, 0, 0.12, 0, 14)), atas(cair(cyl(0.155, 0.13, 0.2, top, 0, 0.3, 0, 14)))]
 
 // Suapan ke-n mengambil benda-benda ini, utuh. Yang tidak ditandai tersisa di piring: tusuk sate, tulang, daun, kuah.
 const suap = (n, ...list) => (list.forEach((m) => (m.userData.suap = n)), list)
@@ -85,14 +86,13 @@ const ISI = {
 
 const made = new Map() // id: { g, asli, bagian, minum }
 const beling = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide })
-// Sepiring makanan: anak pertama piringnya, anak kedua isinya.
+// Sepiring makanan: anak pertama piringnya, anak kedua isinya, anak ketiga gelasnya bila minuman.
 function dish(id) {
   if (!made.has(id)) {
     const minum = !!hidangan(id).minum
     const plate = new THREE.Group()
     plate.add(outlined(lathe([[0.001, 0], [0.2, 0], [0.33, 0.06], [0.34, 0.09], [0.2, 0.04], [0.001, 0.04]], IVORY)))
     plate.add(tilt(hoop(0.335, 0.014, GOLD, 0, 0.09, 0), Math.PI / 2, 0, 0))
-    if (minum) plate.add(tilt(hoop(0.172, 0.012, IVORY, 0, 0.48, 0), Math.PI / 2, 0, 0))
     const parts = ISI[id]()
     const isi = merge(new THREE.Group().add(...parts))
     const asli = isi.children[0].geometry.attributes.position.array.slice()
@@ -106,7 +106,10 @@ function dish(id) {
     })
     const g = new THREE.Group()
     g.add(merge(plate), isi)
-    if (minum) g.add(mesh(new THREE.CylinderGeometry(0.172, 0.125, 0.45, 18, 1, true), beling, 0, 0.26, 0))
+    if (minum) {
+      const gelas = merge(new THREE.Group().add(tilt(hoop(0.172, 0.012, IVORY, 0, 0.48, 0), Math.PI / 2, 0, 0)))
+      g.add(gelas.add(mesh(new THREE.CylinderGeometry(0.172, 0.125, 0.45, 18, 1, true), beling, 0, 0.26, 0)))
+    }
     g.traverse((o) => (o.castShadow = false))
     g.userData.id = id
     made.set(id, { g, asli, bagian, tengah, minum })
@@ -128,16 +131,18 @@ export function singkirkan(item) {
 }
 
 // Isi piring setelah `sudah` suapan, ditambah suapan yang sedang jalan: k = sudah terambil berapa (0-1),
-// tangan = letak tangan yang membawanya (satuan piring), null bila sudah masuk mulut.
-export function susut(item, sudah, k = 0, tangan = null) {
+// tangan = letak tangan yang membawanya (satuan piring), null bila sudah masuk mulut. miring = kemiringan gelas ke arah mulut.
+export function susut(item, sudah, k = 0, tangan = null, miring = 0) {
   const { asli, bagian, tengah } = made.get(item.userData.id)
   const { position } = item.children[1].children[0].geometry.attributes
   const p = position.array
   const habis = Math.min(1, (sudah + k) / SUAPAN)
   const PUNCAK = 0.4
-  const muka = campur(PUNCAK, 0.05, habis) // permukaan minuman
-  for (const { awal, akhir, sifat, suap: n, ...b } of bagian) {
-    if (n && (n <= sudah || (n === sudah + 1 && k && !tangan))) {
+  const tinggi = campur(PUNCAK, 0.05, habis) // permukaan minuman
+  // Permukaannya tetap mendatar walau gelasnya miring, jadi isinya mengalir ke bibir gelas.
+  const muka = (z) => Math.min(0.47, Math.max(0.045, tinggi - z * Math.tan(miring)))
+  for (const { awal, akhir, sifat, atas, suap: n, ...b } of bagian) {
+    if ((n && (n <= sudah || (n === sudah + 1 && k && !tangan))) || (sifat && sifat !== 'gunduk' && habis > 0.99)) {
       p.fill(0, awal, akhir)
       continue
     }
@@ -150,11 +155,17 @@ export function susut(item, sudah, k = 0, tangan = null) {
         x = campur(x, tangan.x + (x - pusat.x) * 0.55, k)
         y = campur(y, tangan.y + (y - pusat.y) * 0.55, k)
         z = campur(z, tangan.z + (z - pusat.z) * 0.55, k)
-      } else if (sifat === 'cair') y = Math.min(y, muka)
+      } else if (sifat === 'cair') {
+        // Lapisan atas mengikuti dinding gelas saat turun melewati batas lapisan bawah, dan selalu sedikit di atasnya.
+        const batas = muka(z) - (atas ? 0 : 0.006)
+        y = atas && y > PUNCAK - 0.01 ? batas : Math.min(y, batas)
+        const muat = Math.min(1, (0.1 + y * 0.137) / (atas ? 0.12 + asli[i + 1] * 0.085 : 1))
+        if (atas) [x, z] = [x * muat, z * muat]
+      }
       else if (sifat === 'apung') {
         const sempit = 1 - habis * 0.3 // gelasnya menyempit ke bawah
         x *= sempit
-        y = Math.max(0.05, y - PUNCAK + muka)
+        y = Math.max(0.05, y - PUNCAK + muka(z))
         z *= sempit
       } else if (sifat === 'gunduk' && habis) {
         // Puncaknya membulat, lalu gundukannya makin landai dan sempit.
@@ -172,27 +183,35 @@ export function susut(item, sudah, k = 0, tangan = null) {
   position.needsUpdate = true
 }
 
-export const LAMA_SUAP = 1.7
-export const TELAN = 0.55 // saat suapan masuk mulut, dalam bagian dari LAMA_SUAP
+export const lamaSuap = (item) => (made.get(item.userData.id).minum ? 2.4 : 1.7)
+export const TELAN = 0.55 // saat suapan masuk mulut, dalam bagian dari lamaSuap
 const jari = new THREE.Vector3()
 const antara = (t, a, b) => halus(Math.min(1, Math.max(0, (t - a) / (b - a))))
 // Memegang piring, dan bila t > 0 menyuap: tangan kanan mengambil, membawa ke mulut, lalu mengunyah.
-// Gelas diangkat dan dimiringkan ke mulut, isinya turun selama diminum. Dipanggil setelah walk().
+// Minuman: tangan kanan mengambil gelas dari piring, memiringkannya ke mulut, lalu menaruhnya kembali. Dipanggil setelah walk().
 export function memegang(person, item, t, left) {
   const { arms, head } = person.userData
   const { minum } = made.get(item.userData.id)
   const sudah = SUAPAN - left
-  const kunyah = t > TELAN ? Math.sin((t - TELAN) * LAMA_SUAP * 20) * (1 - antara(t, 0.85, 1)) : 0
+  const kunyah = t > TELAN ? Math.sin((t - TELAN) * 34) * (1 - antara(t, 0.85, 1)) : 0
   item.position.set(0, 0.92, 0.68)
   item.rotation.set(0, 0, 0)
   arms.forEach((arm, i) => arm.rotation.set(-1.25, 0, i ? 0.12 : -0.12))
   if (minum) {
-    const k = antara(t, 0, 0.25) * (1 - antara(t, 0.72, 1))
-    item.position.set(0, 0.92 + k * 0.28, 0.68 + k * 0.12)
-    item.rotation.x = -k * 0.75
-    arms.forEach((arm) => (arm.rotation.x -= k * 0.5))
-    head.rotation.x -= k * 0.22
-    isi(item, sudah, t, antara(t, 0.25, 0.72))
+    const angkat = antara(t, 0.13, 0.34) * (1 - antara(t, 0.72, 0.89))
+    const minumnya = antara(t, 0.3, 0.42) * (1 - antara(t, 0.68, 0.78))
+    const teguk = antara(t, 0.4, 0.7)
+    const miring = minumnya * (0.6 + (0.35 * (sudah + teguk)) / SUAPAN) // makin kosong makin miring
+    const [s, c] = [Math.sin(miring), Math.cos(miring)]
+    // Bibir gelas (0, 0.48, -0.16) bertemu mulut, dalam satuan piring.
+    const [y, z] = [angkat * (0.62 - 0.48 * c + 0.16 * s), angkat * (-0.13 + 0.48 * s + 0.16 * c)]
+    for (const o of [item.children[1], item.children[2]]) {
+      o.position.set(0, y, z)
+      o.rotation.x = -miring
+    }
+    raih(person, -0.15, 0.92 + (y + 0.24 * c) * 0.95, 0.68 + (z - 0.24 * s) * 0.95, antara(t, 0, 0.12) * (1 - antara(t, 0.9, 1)))
+    head.rotation.x -= minumnya * 0.2
+    isi(item, sudah, t, teguk, null, miring)
     return
   }
   const ambil = antara(t, 0, 0.16)
@@ -207,11 +226,11 @@ export function memegang(person, item, t, left) {
   isi(item, sudah, t, antara(t, 0.14, 0.34), t < TELAN ? jari.set(x, y - 0.79, z - 0.64).divideScalar(0.95) : null)
 }
 // Tanpa suapan yang berjalan, isinya cukup dihitung sekali.
-function isi(item, sudah, t, k, tangan) {
+function isi(item, sudah, t, k, tangan, miring) {
   const { userData } = item
   if (!t && userData.sudah === sudah) return
   userData.sudah = t ? null : sudah
-  susut(item, sudah, k, tangan)
+  susut(item, sudah, k, tangan, miring)
 }
 
 // Letak lima hidangan di meja: tiga di rak belakang, dua di depan.
@@ -272,7 +291,7 @@ export function tempatSampah() {
 
 // Makanan di tangan, di tanah, dan yang sedang melayang ke tempat sampah.
 // onHold dipanggil tiap isi tangan berubah, onLaid saat ada makanan di dekat kaki.
-export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLaid }) {
+export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLaid, hadap }) {
   let held = null // { id, left, item }
   let owner = null
   let bite = 0 // sisa waktu menyuap
@@ -300,8 +319,10 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
     bite = 0
   }
   const api = {
+    // Tanpa isi: orangnya pergi, jadi piringnya ikut dilepas.
     carry(player) {
       owner = player
+      if (!player) return held && (drop(), tell())
       if (held) owner.userData.rig.add(held.item)
     },
     hold(id, left = SUAPAN) {
@@ -311,18 +332,20 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
         susut(item, SUAPAN - left)
         held = { id, left, item }
         owner.userData.rig.add(item)
-        owner.rotation.y = 0 // menghadap kamera, supaya bawaannya terlihat
+        owner.rotation.y = hadap() // menghadap kamera, supaya bawaannya terlihat
         sound(3)
       }
       tell()
     },
     eat() {
-      if (held && !bite) bite = LAMA_SUAP
+      if (held && !bite) bite = lamaSuap(held.item)
     },
     put() {
       if (!held?.left) return
       const { id, left, item } = rapi()
-      const to = step(owner.position, -1.15, -0.5, colliders) // di sisi kiri layar, bebas dari tombol
+      // Di sisi kiri layar, bebas dari tombol.
+      const [s, c] = [Math.sin(hadap(true)), Math.cos(hadap(true))]
+      const to = step(owner.position, -1.15 * c - 0.5 * s, 1.15 * s - 0.5 * c, colliders)
       lepaskan()
       item.position.set(to.x, 0.06, to.z)
       item.rotation.set(0, 0, 0)
@@ -359,10 +382,14 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
       if (held) {
         held.item.visible = true
         if (bite) {
-          const before = 1 - bite / LAMA_SUAP
+          const lama = lamaSuap(held.item)
+          const before = 1 - bite / lama
           bite = Math.max(0, bite - dt)
-          const t = 1 - bite / LAMA_SUAP
-          if (!busy) owner.rotation.y -= Math.atan2(Math.sin(owner.rotation.y), Math.cos(owner.rotation.y)) * Math.min(1, dt * 12)
+          const t = 1 - bite / lama
+          if (!busy) {
+            const beda = owner.rotation.y - hadap()
+            owner.rotation.y -= Math.atan2(Math.sin(beda), Math.cos(beda)) * Math.min(1, dt * 12)
+          }
           if (before < TELAN && t >= TELAN) {
             held.left--
             crumbs(8)

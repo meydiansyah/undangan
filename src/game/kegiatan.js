@@ -5,12 +5,12 @@ import { cyl, hoop, box, merge } from './toon.js'
 import { raih } from './people.js'
 import { rute } from './move.js'
 import { PLACES, HIDANGAN, GENDANG, SUAPAN } from './tata.js'
-import { LETAK, TEMPAT_SAMPAH, LAMA_SUAP, sepiring, singkirkan, memegang } from './prasmanan.js'
+import { LETAK, TEMPAT_SAMPAH, lamaSuap, sepiring, singkirkan, memegang } from './prasmanan.js'
 
 const rnd = (a, b) => a + Math.random() * (b - a)
 const pilih = (list) => list[Math.floor(Math.random() * list.length)]
 const UTARA = Math.PI
-const JEDA = LAMA_SUAP + 0.7 // dari satu suapan ke suapan berikutnya
+const JEDA = 2.7 // dari satu suapan ke suapan berikutnya
 // Letak pembaca di depan tiap papan, digeser ke kiri atau kanan dari tengahnya.
 const PAPAN = { mempelai: [-1.3, 1.3], acara: [0], ayat: [0], kisah: [-2.2, 0, 2.2], galeri: [-4.4, -0.65, 1.3, 3, 4.9], lokasi: [0] }
 const tempat = (id) => PLACES.find((p) => p.id === id)
@@ -157,7 +157,7 @@ export function createKegiatan(scene, { colliders, wander, free, adat, bilang })
       if (g.piring) {
         const makan = gaya === 'makan'
         const n = makan ? Math.min(SUAPAN - 1, Math.floor(t / JEDA)) : 0
-        memegang(g.p, g.piring, makan ? Math.min(1, (t - n * JEDA) / LAMA_SUAP) : 0, makan ? SUAPAN - n : g.sisa)
+        memegang(g.p, g.piring, makan ? Math.min(1, (t - n * JEDA) / lamaSuap(g.piring)) : 0, makan ? SUAPAN - n : g.sisa)
         if (makan) g.sisa = SUAPAN - n - 1 // bila disela, suapan yang sedang jalan dianggap selesai
       }
       const { k } = g

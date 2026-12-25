@@ -6,6 +6,10 @@ const acara = (e) => [['judul', e.name], ['besar', `${e.date} ${e.month}`], ['is
 
 // Daftar [gaya, teks] untuk bagian ke-i dari sebuah tempat.
 export function naskah(id, i, guest) {
+  if (id === 'gerbang' && i) {
+    const e = i === 1 ? events.akad : events.resepsi
+    return [['judul', e.name], ['raksasa', `${e.date}`], ['besar', e.month], ['isi', e.day], ['isi', e.time.replace('s.d. ', 's.d.\u00a0')]]
+  }
   if (id === 'gerbang') return [['arab', couple.salamArab], ['tebal', `Selamat datang, ${guest}.`], ['isi', couple.opening], ['nama', `${couple.bride} & ${couple.groom}`]]
   if (id === 'mempelai') {
     const p = i ? couple.groomPerson : couple.bridePerson
@@ -28,6 +32,43 @@ export function naskah(id, i, guest) {
   if (id === 'prasmanan') return [['judul', 'Prasmanan'], ['isi', 'Ketuk hidangan untuk mengambil.']]
   if (id === 'penutup') return [['isi', closing.text], ['nama', `${couple.bride} & ${couple.groom}`]]
   return []
+}
+
+// Waktu yang tersisa menuju akad: [satuan, angka]. Kosong bila acaranya sudah mulai.
+export function sisa(kini = Date.now()) {
+  const s = Math.floor((Date.parse(events.countdownTo) - kini) / 1000)
+  return s > 0 ? [['Hari', Math.floor(s / 86400)], ['Jam', Math.floor(s / 3600) % 24], ['Menit', Math.floor(s / 60) % 60], ['Detik', s % 60]] : []
+}
+// Papan hitung mundur yang melayang: empat angka di kepingnya masing-masing.
+export function jam(g, w, h) {
+  g.fillStyle = '#8c1f1f'
+  g.fillRect(0, 0, w, h)
+  g.strokeStyle = '#f2bb45'
+  g.lineWidth = 5
+  g.strokeRect(12, 12, w - 24, h - 24)
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  const kata = (text, x, y, font, color = '#fff3d9') => {
+    g.font = font
+    g.fillStyle = color
+    g.fillText(text, x, y, w - 60)
+  }
+  const waktu = sisa()
+  if (!waktu.length) {
+    const usai = Date.now() > Date.parse(events.endsAt)
+    kata(usai ? 'Terima kasih' : 'Hari bahagia telah tiba', w / 2, h * 0.38, '700 82px "Cormorant Variable", Georgia, serif')
+    return kata(usai ? 'atas doa dan kehadiran Anda' : 'Rangkaian acara sedang berlangsung', w / 2, h * 0.68, '500 40px "Jost Variable", system-ui, sans-serif')
+  }
+  kata('Menuju Akad Nikah', w / 2, 44, '700 60px "Cormorant Variable", Georgia, serif')
+  waktu.forEach(([satuan, n], i) => {
+    const x = w / 2 + (i - 1.5) * 226
+    g.fillStyle = '#fff3d9'
+    g.beginPath()
+    g.roundRect(x - 100, 78, 200, 132, 14)
+    g.fill()
+    kata(String(n).padStart(2, '0'), x, 149, '600 126px "Jost Variable", system-ui, sans-serif', '#5a1216')
+    kata(satuan, x, 242, '500 52px "Jost Variable", system-ui, sans-serif')
+  })
 }
 
 // Gaya huruf: [ukuran, jarak baris, warna, huruf].

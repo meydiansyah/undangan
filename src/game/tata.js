@@ -44,6 +44,13 @@ export const volume = (jarak) => Math.round(8 + 82 * Math.max(0, 1 - Math.max(0,
 // Keras suara ayam (0-1) menurut jaraknya: hilang setelah 18 satuan.
 export const dengar = (jarak) => Math.max(0, 1 - Math.max(0, jarak - 2) / 16) ** 1.5
 export const GATES = [-3.4, 3.4]
+// Kamera saat berjalan. Dua terakhir ikut berputar bersama karakter, jadi arah tuasnya mengikuti layar.
+export const KAMERA = [
+  { id: 'tetap', name: 'Tetap', kabar: 'Kamera tetap menghadap pelaminan.' },
+  { id: 'jauh', name: 'Dari jauh', kabar: 'Kamera dari jauh.' },
+  { id: 'ikut', name: 'Di belakang', kabar: 'Kamera terkunci di belakang karakter. Geser ke samping untuk berbelok.', putar: true },
+  { id: 'mata', name: 'Mata sendiri', kabar: 'Geser layar untuk menoleh, pakai tuas untuk berjalan.', putar: true },
+]
 export const PLANG = -7.6 // papan selamat datang, di sebelah kiri gapura
 export const CHICKENS = [[-20.5, 9.8], [20.5, 9.8], [-8, 18.6], [8.5, 18.6]]
 
@@ -90,7 +97,7 @@ export const FRAMES = [
 
 // Yang didekati kamera di tiap tempat, relatif terhadap tempatnya: titik tengah [x, y, z], lebar, tinggi, lalu tinggi kamera di atasnya.
 export const SHOTS = {
-  gerbang: [[PLANG, 2, 0.1, 2.8, 3]],
+  gerbang: [[PLANG, 2, 0.1, 2.8, 3], ...GATES.map((x) => [x, 1.55, 0.7, 1.9, 2.4])], // papan selamat datang, lalu tanggal akad dan resepsi di tiang gapura
   mempelai: [1.3, -1.3].map((x) => [x, 2.1, 0, 2.5, 4.2]),
   acara: [0, 0, 0].map(() => [0, 2.6, 0, 4.5, 3.8]),
   ayat: [[0, 2.65, 0.4, 3.4, 4.7]],
@@ -115,11 +122,3 @@ export function tetangga(id, i, d) {
   if (near) return near.n
   return SHOTS[id][i + d]?.[0] === x ? i + d : -1
 }
-
-const GOLD = 0xf6c453
-export const CHARACTERS = [
-  { id: 'uda', name: 'Uda', note: 'Destar dan baju kurung Minang', body: '#b92b30', legs: 0x45302a, sash: GOLD, hat: 'destar' },
-  { id: 'uni', name: 'Uni', note: 'Tikuluak bagonjong', body: '#d84a6e', skirt: '#8e2441', sash: GOLD, hat: 'tikuluak', girl: true },
-  { id: 'mas', name: 'Mas', note: 'Blangkon dan beskap', body: '#2f7f68', legs: 0x8a5a2e, sash: 0x8a5a2e, hat: 'blangkon' },
-  { id: 'mbak', name: 'Mbak', note: 'Kebaya dan sanggul', body: '#f7e4c0', skirt: '#8f5128', sash: 0xd8456a, hat: 'sanggul', girl: true },
-]

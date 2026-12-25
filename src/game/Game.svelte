@@ -3,8 +3,11 @@
   import { couple, events, gift } from '../lib/config.js'
   import { guestName } from '../lib/guest.js'
   import MusicButton from '../lib/MusicButton.svelte'
-  import { PLACES, ADAT, SHOTS, CHARACTERS, MELATI, HIDANGAN, hidangan, tetangga } from './tata.js'
+  import { PLACES, ADAT, KAMERA, SHOTS, MELATI, HIDANGAN, hidangan, tetangga } from './tata.js'
   import { naskah } from './naskah.js'
+  import { MediaQuery } from 'svelte/reactivity'
+  import { WARNA, KULIT, RAMBUT, BIBIR, KEPALA, BAJU, BAWAH, CORAK, MUKA, MATA, ALIS, MULUT, KUMIS, KACAMATA, HIAS, BADAN, TINGGI, JALAN, TOKOH, dasar, mirip, sah, acak } from './rupa.js'
+  import { POSE } from './pose.js'
   import { dorong } from './move.js'
   import { wakeSound, ting, ayam, playMusic, pauseMusic, setTune, duck, hear, LAGU } from './sound.js'
 
@@ -28,11 +31,18 @@
   let playing = $state(false)
   // ?adat=jawa di tautan menentukan tema awal; tamu tetap bisa menggantinya.
   const asked = query.get('adat')
-  let adat = $state(ADAT.some((a) => a.id === asked) ? asked : 'minang')
-  const FIRST = { minang: 0, jawa: 2 } // karakter awal tiap adat: Uda, Mas
+  const adatAwal = ADAT.some((a) => a.id === asked) ? asked : 'minang'
+  let adat = $state(adatAwal)
   // Sapaan di undangan menentukan karakter awalnya: Ibu dan Mbak mendapat Uni atau Mbak.
   const ibu = /^(ibu|bu|ny|nyonya|mbak|uni|sdri|saudari)\b/i.test(guest)
-  let chosen = $state((FIRST[asked] ?? 0) + (ibu ? 1 : 0))
+  // Rupa pemain dan, bila diajak, partnernya. Yang pernah dibuat di HP ini dipakai lagi.
+  let rupa = $state.raw(ingat() ?? [dasar(adatAwal, ibu ? 'wanita' : 'pria')])
+  let rias = $state(false) // ruang rias dibuka dari menu, di tengah permainan
+  let siapa = $state(0) // yang sedang didandani: 0 pemain, 1 partner
+  let bagian = $state('tokoh')
+  let tinggiKartu = $state(0)
+  let lebarKartu = $state(0)
+  let tinggiKepala = $state(0)
   let near = $state(null)
   let spot = $state(null) // tempat berkegiatan khusus: foto, musik, tari
   let open = $state(null) // id tempat yang sedang didekati kamera
@@ -71,7 +81,7 @@
           const made = createWorld(canvas, {
             reduced,
             guest,
-            awal: { adat, chosen }, // hanya adat ini yang dibangun; yang lain menyusul bila dipilih
+            awal: { adat, rupa }, // hanya adat ini yang dibangun; yang lain menyusul bila dipilih
             onNear: (p) => (near = p),
             onSpot: (id) => {
               spot = id
@@ -81,20 +91,22 @@
             onBuka: (id) => read(id),
             onJauh: (tempat) => tell(`Mendekatlah ke ${tempat} untuk membukanya.`),
             onHold: holding,
+            onHoldTeman: holdingTeman,
             onLaid: (id) => (laid = id),
             onReach: (now) => (reach = now),
             onCouple: salami,
             onAntre: (now) => (now === 'foto' ? potret() : (antre = now)),
             onMelati: collected,
             onTimang: timed,
+            onJam: () => tell(`Akad nikah ${events.akad.day}, ${events.akad.date} ${events.akad.month}, ${events.akad.time}.`),
             sound: ting,
             suara: (...bunyi) => music !== 'paused' && ayam(...bunyi), // ikut diam saat musiknya dijeda
           })
           gerbang.tahap(6, 'Menyalakan obor')
           await made.ready
           if (!alive) return made.dispose()
-          made.choose(chosen)
           made.setAdat(adat)
+          made.setKamera(kamera)
           world = made
         } catch {
           failed = '3d'
@@ -145,23 +157,97 @@
     adat = id
     setTune(id)
     world?.setAdat(id)
-    choose(FIRST[id] + (chosen % 2)) // bajunya ikut berganti: Uda menjadi Mas, Uni menjadi Mbak
-    if (!playing) return
+    // Yang masih berbaju bawaan ikut berganti: Uda menjadi Mas, Uni menjadi Mbak. Baju pilihan sendiri dibiarkan.
+    pakai(rupa.map((r) => (TOKOH.some((t) => mirip(r, t)) ? { ...r, ...TOKOH.find((t) => t.adat === id && t.rupa.jk === r.jk).rupa } : r)))
+    if (!playing || rias) return
     menu.close()
     world.cheer()
     tell(`Tema adat ${ADAT.find((a) => a.id === id).name}.`)
   }
-  function choose(i) {
-    chosen = i
-    world?.choose(i)
+
+  // Kamera saat berjalan. Pilihan terakhir di HP ini dipakai lagi.
+  let kamera = $state(kameraTersimpan())
+  function kameraTersimpan() {
+    try {
+      const id = localStorage.getItem('kamera')
+      return KAMERA.some((k) => k.id === id) ? id : KAMERA[0].id
+    } catch {
+      return KAMERA[0].id // penyimpanannya ditolak
+    }
   }
-  const turn = (d) => choose((chosen + d + CHARACTERS.length) % CHARACTERS.length)
+  function setKamera(id) {
+    kamera = id
+    world.setKamera(id)
+    tell(KAMERA.find((k) => k.id === id).kabar)
+    try {
+      localStorage.setItem('kamera', id)
+    } catch {
+      // Tanpa penyimpanan, pilihannya berlaku untuk kunjungan ini saja.
+    }
+  }
+  const gantiKamera = () => setKamera(KAMERA[(KAMERA.findIndex((k) => k.id === kamera) + 1) % KAMERA.length].id)
+
+  /* ---------- ruang rias ---------- */
+
+  const BAGIAN = [['tokoh', 'Tokoh'], ['kepala', 'Kepala'], ['muka', 'Muka'], ['raut', 'Raut'], ['baju', 'Baju'], ['bawah', 'Bawahan'], ['hias', 'Hiasan'], ['badan', 'Badan']]
+  const mendatar = new MediaQuery('(min-aspect-ratio: 11/10) and (min-width: 560px)') // kartunya di kanan, karakternya di kiri
+  const diri = $derived(rupa[siapa])
+  const kepala = $derived(KEPALA[diri.jk].find((k) => k.id === diri.kepala))
+  const penuh = $derived(BAJU[diri.jk].find((b) => b.id === diri.baju && b.penuh)?.name)
+  function ingat() {
+    try {
+      const list = JSON.parse(localStorage.getItem('rupa')).map(sah).filter(Boolean)
+      return list.length ? list.slice(0, 2) : null
+    } catch {
+      return null // belum pernah disimpan, atau penyimpanannya ditolak
+    }
+  }
+  function pakai(list) {
+    rupa = list
+    world?.dandani(list)
+    try {
+      localStorage.setItem('rupa', JSON.stringify(list))
+    } catch {
+      // Tanpa penyimpanan, pilihannya berlaku untuk kunjungan ini saja.
+    }
+  }
+  const ubah = (baru) => pakai(rupa.map((r, i) => (i === siapa ? sah({ ...r, ...baru }) : r)))
+  // Pilihan yang aktif digulir ke tengah barisnya.
+  $effect(() => {
+    if (bagian && diri.jk) document.querySelectorAll('.geser .on').forEach((el) => (el.parentElement.scrollLeft = el.offsetLeft - (el.parentElement.clientWidth - el.offsetWidth) / 2))
+  })
+  function ajak() {
+    if (!rupa[1]) pakai([rupa[0], dasar(adat, rupa[0].jk === 'pria' ? 'wanita' : 'pria')])
+    siapa = 1
+  }
+  function sendiri() {
+    siapa = 0
+    pakai([rupa[0]])
+  }
+  function dandan() {
+    free()
+    freeTeman()
+    menu.close()
+    siapa = 0
+    bagian = 'tokoh'
+    rias = true
+  }
+  function selesaiRias() {
+    rias = false
+    world.rias(null)
+    release()
+    canvas.focus()
+  }
+  $effect(() => {
+    if (world && (rias || !playing)) world.rias({ siapa, bagian, atas: playing ? 28 : tinggiKepala + 16, ...(mendatar.current ? { bawah: 12, kanan: lebarKartu + 24 } : { bawah: tinggiKartu + 12 }) })
+  })
   // Jaringan sangat lambat atau hemat data: musik menunggu tombolnya ditekan.
   const thrifty = navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType)
   function start() {
     wakeSound()
     if (!world) return
     playing = true
+    world.rias(null)
     world.start()
     if (thrifty) music = 'paused'
     else startMusic()
@@ -208,12 +294,36 @@
     }
     world.lepas()
   }
+  // Datang berdua: setelah satu orang mengambil, giliran pindah ke yang lain sebelum meninggalkan meja.
+  let untuk = $state(0) // yang diambilkan: 0 pemain, 1 partner
+  let sudah = $state.raw([]) // yang sudah mengambil pada kunjungan ini
+  let heldTeman = null
+  $effect(() => {
+    if (open !== 'prasmanan') [untuk, sudah] = [0, []]
+  })
+  function holdingTeman(now) {
+    if (heldTeman?.left === 1 && !now) tell(`Partner Anda menghabiskan ${nama(heldTeman.id)}.`)
+    heldTeman = now
+  }
+  function freeTeman() {
+    if (!heldTeman) return
+    bekal = [...bekal, heldTeman]
+    heldTeman = null
+    world.holdTeman(null)
+  }
   function take(i) {
     const { id, name } = dishes[i]
     dish = i
-    free()
-    world.hold(id)
-    tell(`${name} diambil.`)
+    if (untuk) {
+      freeTeman()
+      world.holdTeman(id)
+    } else {
+      free()
+      world.hold(id)
+    }
+    sudah = [...sudah, untuk]
+    if (rupa[1] && !sudah.includes(1 - untuk)) return (untuk = 1 - untuk)
+    tell(sudah.length > 1 ? 'Hidangan untuk berdua sudah diambil.' : `${name} diambil.`)
     leave()
   }
   const HOLD = {
@@ -436,6 +546,7 @@
   // atau memperbesar, cubit atau putar roda untuk mendekat, tarik ke bawah atau ketuk di luar papan untuk kembali.
   const fingers = new Map()
   const ketukan = new Map() // jari yang baru menyentuh pelataran dan belum bergeser
+  const menoleh = new Map() // jari yang sedang menggerakkan pandangan: pointerId ke letak terakhirnya
   let touch = null // sentuhan satu jari
   let handled = $state(false) // sudah pernah menyentuh papan: petunjuknya tidak perlu lagi
   const coarse = matchMedia('(pointer: coarse)').matches
@@ -473,7 +584,7 @@
     else world.closer(0.55, x, y)
   }
   function press(e) {
-    if (home) return
+    if (home || rias || !playing) return
     if (!open) {
       if (e.button) return
       // Ditunggu sampai diangkat atau digeser: mengetuk berarti menyapa, menggeser berarti berjalan.
@@ -494,7 +605,15 @@
       const from = ketukan.get(e.pointerId)
       if (from && Math.hypot(x - from.x, y - from.y) > 12) {
         ketukan.delete(e.pointerId)
-        genggam(e, from.x, from.y)
+        // Dari mata sendiri, menggeser layar berarti menoleh. Berjalannya dengan tuas.
+        if (kamera === 'mata' && !reach.menari) menoleh.set(e.pointerId, { x, y })
+        else genggam(e, from.x, from.y)
+      }
+      const lalu = menoleh.get(e.pointerId)
+      if (lalu) {
+        world.toleh(x - lalu.x, y - lalu.y)
+        Object.assign(lalu, { x, y })
+        canvas.style.cursor = 'grabbing'
       }
       return
     }
@@ -518,6 +637,7 @@
     Object.assign(was, { x, y })
   }
   function lift(e) {
+    if (menoleh.delete(e.pointerId)) canvas.style.cursor = ''
     if (ketukan.delete(e.pointerId) && !open && e.type === 'pointerup') world?.tap(e.clientX, e.clientY)
     if (!fingers.delete(e.pointerId) || fingers.size) return
     const size = world.grab(false)
@@ -583,11 +703,17 @@
   }
   function potret() {
     antre = ''
-    print = world.photograph(`${guest} bersama kedua mempelai`)
+    jepret(pose)
+    approach('foto')
+  }
+  // Pose foto yang sedang dipakai. Memilih pose lain langsung memotret ulang.
+  let pose = $state('salam')
+  function jepret(id) {
+    pose = POSE.some((p) => p.id === id && (!p.berdua || rupa[1])) ? id : 'salam'
+    print = world.photograph(`${guest} bersama kedua mempelai`, pose)
     flash = true
     ting(7)
     setTimeout(() => (flash = false), 60)
-    approach('foto')
   }
 
   function goTo(id) {
@@ -614,6 +740,7 @@
   const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' }
   function keydown(e) {
     if (!playing || home || menu?.open) return
+    if (rias) return e.code === 'Escape' && selesaiRias()
     if (antre) return e.code === 'Escape' && world.salami(false)
     if (open) {
       if (e.code === 'Escape') writing ? (writing = false) : leave()
@@ -632,6 +759,7 @@
     } else if (e.repeat) return
     else if (e.code === 'KeyE' && near) read(near.id)
     else if (e.code === 'KeyQ') world.greet()
+    else if (e.code === 'KeyC') gantiKamera()
     else if (e.code === 'KeyF' && label) deed()
     else if (e.code === 'Escape') pads = false
     else if (pads && /^Digit[1-5]$/.test(e.code)) world.strike(+e.code.at(-1) - 1)
@@ -704,7 +832,7 @@
   style:height={full ? `${full}px` : null}
   style:translate={shift ? `0 ${shift}px` : null}
   tabindex="0"
-  aria-label="Pelataran pernikahan. Gunakan tombol panah atau WASD untuk berjalan, tombol E untuk membuka tempat terdekat, spasi untuk melompat, Q untuk memberi salam atau bersalaman dengan tamu terdekat, F untuk menyalami mempelai lalu berfoto, bermain musik, menari, menangkap ayam, atau mengambil bola, payung, dan makanan yang ditaruh, dan angka 1 sampai 4 untuk pilihan benda yang sedang dibawa."
+  aria-label="Pelataran pernikahan. Gunakan tombol panah atau WASD untuk berjalan, tombol E untuk membuka tempat terdekat, spasi untuk melompat, Q untuk memberi salam atau bersalaman dengan tamu terdekat, F untuk menyalami mempelai lalu berfoto, bermain musik, menari, menangkap ayam, atau mengambil bola, payung, dan makanan yang ditaruh, C untuk mengganti kamera, dan angka 1 sampai 4 untuk pilihan benda yang sedang dibawa."
   onpointerdown={press}
   onpointermove={drag}
   onpointerup={lift}
@@ -721,6 +849,101 @@
   </div>
 {/snippet}
 
+<!-- Sebaris pilihan: namanya di kiri, isinya bisa digeser. Roda tetikus ikut menggesernya. -->
+{#snippet baris(judul, isi)}
+  <div class="baris" role="group" aria-label={judul}>
+    <span>{judul}</span>
+    <div class="geser" onwheel={(e) => (e.currentTarget.scrollLeft += e.deltaY)}>{@render isi()}</div>
+  </div>
+{/snippet}
+{#snippet warna(judul, daftar, kunci)}
+  {#snippet isi()}
+    {#each daftar as [hex, name]}
+      <button class="warna" type="button" class:on={diri[kunci] === hex} aria-pressed={diri[kunci] === hex} aria-label={name} title={name} style:--w={hex} onclick={() => ubah({ [kunci]: hex })}></button>
+    {/each}
+  {/snippet}
+  {@render baris(judul, isi)}
+{/snippet}
+{#snippet pilih(judul, daftar, kunci)}
+  {#snippet isi()}
+    {#each daftar as o}
+      <button type="button" class:on={diri[kunci] === o.id} aria-pressed={diri[kunci] === o.id} onclick={() => ubah({ [kunci]: o.id })}>{o.name}</button>
+    {/each}
+  {/snippet}
+  {@render baris(judul, isi)}
+{/snippet}
+{#snippet pilihTokoh()}
+  {#each TOKOH as t}
+    <button type="button" class:on={mirip(diri, t)} aria-pressed={mirip(diri, t)} onclick={() => ubah(t.rupa)}>{t.name}</button>
+  {/each}
+{/snippet}
+{#snippet pilihAdat()}
+  {#each ADAT as a}
+    <button type="button" class:on={adat === a.id} aria-pressed={adat === a.id} onclick={() => setAdat(a.id)}>{a.name}</button>
+  {/each}
+{/snippet}
+{#snippet kejutan()}
+  <button type="button" onclick={() => ubah(acak(diri.jk))}>Acak semuanya</button>
+  <button type="button" onclick={() => ubah(dasar(adat, diri.jk))}>Kembali ke awal</button>
+{/snippet}
+{#snippet pilihHiasan()}
+  {#each HIAS.filter((h) => h.bisa(diri)) as h}
+    {@const on = diri.hias.includes(h.id)}
+    <button type="button" class:on aria-pressed={on} onclick={() => ubah({ hias: on ? diri.hias.filter((id) => id !== h.id) : [...diri.hias, h.id] })}>{h.name}</button>
+  {/each}
+{/snippet}
+{#snippet ruangRias()}
+  <div class="siapa" role="group" aria-label="Siapa yang didandani">
+    <button type="button" class:on={siapa === 0} aria-pressed={siapa === 0} onclick={() => (siapa = 0)}>Saya</button>
+    <button type="button" class:on={siapa === 1} aria-pressed={siapa === 1} onclick={ajak}>{rupa[1] ? 'Partner' : 'Ajak partner'}</button>
+    {#if rupa[1]}<button class="lepas" type="button" onclick={sendiri}>Sendiri saja</button>{/if}
+  </div>
+  <div class="bagian geser" role="group" aria-label="Bagian yang diubah">
+    {#each BAGIAN as [id, name]}
+      <button type="button" class:on={bagian === id} aria-pressed={bagian === id} onclick={() => (bagian = id)}>{name}</button>
+    {/each}
+  </div>
+  <div class="isian">
+    {#if bagian === 'tokoh'}
+      {@render baris('Tokoh', pilihTokoh)}
+      {@render baris('Rupa', kejutan)}
+      {@render baris('Tema adat', pilihAdat)}
+    {:else if bagian === 'kepala'}
+      {@render pilih('Gaya', KEPALA[diri.jk], 'kepala')}
+      {#if kepala.rambut}{@render warna('Rambut', RAMBUT, 'rambut')}{/if}
+      {#if kepala.kain}{@render warna(kepala.kain, WARNA, 'kain')}{/if}
+    {:else if bagian === 'muka'}
+      {@render pilih('Bentuk', MUKA, 'muka')}
+      {@render warna('Kulit', KULIT, 'kulit')}
+      {#if diri.jk === 'pria'}{@render pilih('Kumis', KUMIS, 'kumis')}{:else}{@render warna('Bibir', BIBIR, 'bibir')}{/if}
+    {:else if bagian === 'raut'}
+      {@render pilih('Mata', MATA, 'mata')}
+      {@render pilih('Alis', ALIS, 'alis')}
+      {@render pilih('Mulut', MULUT, 'mulut')}
+    {:else if bagian === 'baju'}
+      {@render pilih('Model', BAJU[diri.jk], 'baju')}
+      {@render pilih('Corak', CORAK, 'corak')}
+      {@render warna('Warna', WARNA, 'warna')}
+    {:else if bagian === 'bawah'}
+      {#if penuh}
+        <p>{penuh} menutupi sampai kaki, jadi bawahannya mengikuti. Pilih baju lain untuk mengatur bawahan.</p>
+      {:else}
+        {@render pilih('Model', BAWAH[diri.jk], 'bawah')}
+        {#if BAWAH[diri.jk].find((o) => o.id === diri.bawah).kain}{@render pilih('Corak', CORAK, 'corakBawah')}{/if}
+        {@render warna('Warna', WARNA, 'warnaBawah')}
+      {/if}
+    {:else if bagian === 'hias'}
+      {@render pilih('Kacamata', KACAMATA, 'kacamata')}
+      {@render baris('Hiasan', pilihHiasan)}
+      {@render warna('Sepatu', WARNA, 'sepatu')}
+    {:else}
+      {@render pilih('Bentuk', BADAN, 'badan')}
+      {@render pilih('Tinggi', TINGGI, 'tinggi')}
+      {@render pilih('Jalan', JALAN, 'jalan')}
+    {/if}
+  </div>
+{/snippet}
+
 {#if failed}
   <main class="card fail">
     {#if failed === 'jaringan'}
@@ -732,27 +955,21 @@
     <a class="go" href={classic}>Buka undangan digital</a>
   </main>
 {:else if !playing}
-  <header class="intro">
+  <header class="intro" bind:offsetHeight={tinggiKepala}>
     <h1 class="script">{couple.bride} &amp; {couple.groom}</h1>
     <p>Kepada Yth. <b>{guest}</b></p>
   </header>
-  <div class="card select">
-    {@render adatPicker()}
-    <div class="picker">
-      <button class="round" type="button" onclick={() => turn(-1)} aria-label="Karakter sebelumnya">‹</button>
-      <div aria-live="polite">
-        <b class="display">{CHARACTERS[chosen].name}</b>
-        <span>{CHARACTERS[chosen].note}</span>
-      </div>
-      <button class="round" type="button" onclick={() => turn(1)} aria-label="Karakter berikutnya">›</button>
+  <div class="card select" bind:offsetHeight={tinggiKartu} bind:offsetWidth={lebarKartu}>
+    {@render ruangRias()}
+    <div class="masuk">
+      <a href={classic}>Undangan digital</a>
+      <button class="go" type="button" onclick={start}>Mulai jalan-jalan</button>
     </div>
-    <div class="dots">
-      {#each CHARACTERS as c, i}
-        <button type="button" class:on={chosen === i} aria-label={c.name} aria-pressed={chosen === i} onclick={() => choose(i)}></button>
-      {/each}
-    </div>
-    <button class="go" type="button" onclick={start}>Mulai jalan-jalan</button>
-    <a href={classic}>Buka undangan digital</a>
+  </div>
+{:else if rias}
+  <div class="card select" bind:offsetHeight={tinggiKartu} bind:offsetWidth={lebarKartu}>
+    {@render ruangRias()}
+    <button class="go" type="button" onclick={selesaiRias}>Selesai berdandan</button>
   </div>
 {:else if home}
   <section class="pamit" aria-label="Sampai jumpa">
@@ -768,7 +985,7 @@
   </section>
 {:else if antre}
   <div class="steer" role="group" aria-label="Menyalami mempelai">
-    <p class="hint note" role="status">Bersalaman dengan {antre === 'pria' ? `mempelai pria, ${couple.groom}` : `mempelai wanita, ${couple.bride}`}</p>
+    <p class="hint note" role="status">{antre === 'partner' ? 'Partner Anda bersalaman' : 'Bersalaman'} dengan {antre === 'pria' ? `mempelai pria, ${couple.groom}` : `mempelai wanita, ${couple.bride}`}</p>
     <button class="go" type="button" onclick={() => world.salami(false)}>Langsung berfoto</button>
   </div>
 {:else if !open}
@@ -786,6 +1003,12 @@
     {#if bekal.length}<button class="melati" type="button" onclick={unpack} aria-label="Keluarkan {nama(bekal[0].id)} dari bekal">Bekal <b>{bekal.length}</b></button>{/if}
   </div>
   <button class="menu" type="button" onclick={openMenu}>Menu</button>
+  <button class="menu kamera" type="button" onclick={gantiKamera} title="Ganti kamera" aria-label="Ganti kamera, sekarang {KAMERA.find((k) => k.id === kamera).name}">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 8h4l1.6-2.6h6.8L17 8h4v11H3z" />
+      <circle cx="12" cy="13" r="3.4" />
+    </svg>
+  </button>
   {#if pads}
     <div class="pads" role="group" aria-label={adat === 'jawa' ? 'Bonang' : 'Talempong'}>
       {#each [1, 2, 3, 4, 5] as n, i}
@@ -822,14 +1045,14 @@
     {#if near}
       <button class="go" type="button" onclick={() => read(near.id)}>Buka {near.name}</button>
     {:else if visited.length === 0}
-      <p class="hint">{coarse ? 'Geser layar untuk berjalan. Ketuk orang untuk menyapa.' : 'Tekan tombol panah atau seret layar untuk berjalan.'}</p>
+      <p class="hint">{kamera === 'mata' ? (coarse ? 'Tuas untuk berjalan, geser layar untuk menoleh.' : 'Panah untuk berjalan, seret layar untuk menoleh.') : coarse ? 'Geser layar untuk berjalan.' : 'Tekan panah atau seret layar.'}</p>
     {/if}
   </div>
   {/if}
 {/if}
 {#if playing}
-  {#if music === 'playing' || music === 'paused'}<MusicButton state={music} ontoggle={toggleMusic} />{/if}
-  <p class="toast" class:show={toast && !open} role="status">{toast}</p>
+  {#if (music === 'playing' || music === 'paused') && !(rias && mendatar.current)}<MusicButton state={music} ontoggle={toggleMusic} />{/if}
+  <p class="toast" class:show={toast && !open && !rias && !antre} role="status">{toast}</p>
 {/if}
 <div class="yt" bind:this={ytWrap} aria-hidden="true"></div>
 <div class="flash" class:on={flash} aria-hidden="true"></div>
@@ -855,12 +1078,13 @@
     {/each}
   </ul>
   {@render adatPicker()}
-  <div class="adat empat" role="group" aria-label="Karakter">
-    <span>Karakter</span>
-    {#each CHARACTERS as c, i}
-      <button type="button" class:on={chosen === i} aria-pressed={chosen === i} onclick={() => (choose(i), menu.close())}>{c.name}</button>
+  <div class="adat empat" role="group" aria-label="Kamera">
+    <span>Kamera</span>
+    {#each KAMERA as k}
+      <button type="button" class:on={kamera === k.id} aria-pressed={kamera === k.id} onclick={() => (menu.close(), setKamera(k.id))}>{k.name}</button>
     {/each}
   </div>
+  <button class="ganti" type="button" onclick={dandan}>Ubah karakter dan partner</button>
   <p class="credit">Musik: <a href="https://www.youtube.com/watch?v={LAGU[adat].id}" target="_blank" rel="noopener noreferrer">{LAGU[adat].judul}</a>, {LAGU[adat].oleh}</p>
   </div>
   <footer>
@@ -885,7 +1109,12 @@
     {:else if open === 'hadiah' && part}
       <button class="go gold" type="button" onclick={() => copy(gift.accounts[part - 1])}>{status || 'Salin nomor'}</button>
     {:else if open === 'foto' && print}
-      <a class="go gold" href={print} download="foto-bersama-nia-riski.jpg">Simpan foto</a>
+      <div class="pose" role="group" aria-label="Pose foto">
+        {#each POSE.filter((p) => !p.berdua || rupa[1]) as p}
+          <button type="button" class:on={pose === p.id} aria-pressed={pose === p.id} onclick={() => jepret(p.id)}>{p.name}</button>
+        {/each}
+      </div>
+      <a class="go gold" href={print} download="foto-nia-riski-{pose}.jpg">Simpan foto</a>
     {/if}
     {#if open === 'penutup'}
       {#if writing}
@@ -920,6 +1149,13 @@
           <p class="hint">Ketuk foto, atau geser dindingnya.</p>
         {/if}
       {:else if open === 'prasmanan'}
+        {#if rupa[1]}
+          <div class="siapa untuk" role="group" aria-label="Hidangan ini untuk siapa">
+            {#each ['Untuk saya', 'Untuk partner'] as tulisan, i}
+              <button type="button" class:on={untuk === i} aria-pressed={untuk === i} onclick={() => (untuk = i)}>{tulisan}</button>
+            {/each}
+          </div>
+        {/if}
         <button class="round" type="button" onclick={() => (dish = (dish + dishes.length - 1) % dishes.length)} aria-label="Hidangan sebelumnya">‹</button>
         <button class="go gold" type="button" onclick={() => take(dish)}>Ambil {dishes[dish].name}</button>
         <button class="round" type="button" onclick={() => (dish = (dish + 1) % dishes.length)} aria-label="Hidangan berikutnya">›</button>
@@ -978,6 +1214,20 @@
     font-size: clamp(2.6rem, 11vw, 3.8rem);
   }
 
+  @media (max-height: 740px) {
+    .intro {
+      padding-bottom: 0.35rem;
+    }
+    .intro h1 {
+      font-size: 2.1rem;
+    }
+  }
+  @media (max-height: 600px) {
+    .intro h1 {
+      display: none;
+    }
+  }
+
   .card,
   .sheet {
     background: #fff3d9;
@@ -1024,24 +1274,6 @@
     background: #8a4a2b;
     color: #fff3d9;
   }
-  .picker {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-  }
-  .picker b {
-    display: block;
-    font-size: 2rem;
-    font-weight: 700;
-    color: #b3262b;
-  }
-  .picker span {
-    display: block;
-    font-size: 0.85rem;
-    line-height: 1.35;
-  }
   .round {
     width: 48px;
     height: 48px;
@@ -1052,19 +1284,189 @@
     font: 600 1.7rem/1 var(--body);
     cursor: pointer;
   }
-  .dots {
-    display: flex;
+  /* Ruang rias: siapa, bagian mana, lalu pilihannya. Tinggi isinya tetap, supaya karakternya tidak naik turun. */
+  .select {
+    gap: 0.5rem;
+    padding: 0.7rem 0.7rem 0.8rem;
   }
-  .dots button {
-    width: 32px;
-    height: 24px;
-    border: 0;
-    padding: 0;
-    background: radial-gradient(circle, #d9b98a 5px, transparent 6px);
+  .masuk {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .masuk .go {
+    padding-inline: 1.3rem;
+  }
+  .masuk > * {
+    white-space: nowrap;
+  }
+  @media (max-width: 359px) {
+    .masuk {
+      gap: 0.6rem;
+    }
+    .masuk .go {
+      padding-inline: 0.8rem;
+      font-size: 0.95rem;
+    }
+  }
+  .siapa {
+    display: flex;
+    justify-content: center;
+    gap: 0.35rem;
+  }
+  .untuk {
+    flex-basis: 100%;
+  }
+  .siapa button,
+  .geser button,
+  .pose button {
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border: 2px solid #8a4a2b;
+    border-radius: 12px;
+    background: #fff3d9;
+    color: #43120f;
+    font: 600 0.92rem var(--body);
+    white-space: nowrap;
     cursor: pointer;
   }
-  .dots button.on {
-    background: radial-gradient(circle, #b3262b 7px, transparent 8px);
+  .siapa button.on,
+  .geser button.on,
+  .pose button.on {
+    background: #8a4a2b;
+    color: #fff3d9;
+  }
+  .siapa .lepas {
+    border-color: transparent;
+    padding: 0 0.4rem;
+    color: #8c1f1f;
+    text-decoration: underline;
+  }
+  /* Yang tidak muat bisa digeser. Tepinya memudar sebagai tanda masih ada lanjutannya. */
+  .geser {
+    position: relative;
+    display: flex;
+    gap: 0.35rem;
+    min-width: 0;
+    padding: 0 1.4rem 0 0.4rem;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, #000 0.4rem calc(100% - 1.4rem), transparent);
+  }
+  .geser button {
+    flex: none;
+  }
+  .geser button:focus-visible {
+    outline-offset: -4px;
+  }
+  .baris {
+    display: grid;
+    grid-template-columns: 4.4rem minmax(0, 1fr);
+    align-items: center;
+    width: 100%;
+  }
+  .baris span {
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-align: left;
+  }
+  .bagian {
+    width: 100%;
+    gap: 0;
+    border-bottom: 2px solid #e3c89a;
+  }
+  .bagian.bagian button {
+    padding: 0 0.6rem;
+    border: 0;
+    border-bottom: 4px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: #6b3226;
+  }
+  .bagian.bagian button.on {
+    border-color: #b3262b;
+    color: #b3262b;
+  }
+  .isian {
+    display: grid;
+    align-content: start;
+    gap: 0.35rem;
+    width: 100%;
+    height: calc(132px + 0.7rem); /* tiga baris, supaya karakternya tidak naik turun */
+  }
+  .isian p {
+    align-self: center;
+    margin: 0;
+    padding: 0 0.5rem;
+    font-size: 0.95rem;
+  }
+  .geser .warna.warna {
+    width: 36px;
+    padding: 0;
+    border: 0;
+    background: radial-gradient(circle, var(--w) 11px, #8a4a2b 11.5px 13px, transparent 13.5px);
+  }
+  .geser .warna.warna.on {
+    background: radial-gradient(circle, var(--w) 8px, #fff3d9 8.5px 11px, #b3262b 11.5px 14px, transparent 14.5px);
+  }
+  /* Layar mendatar: kartu di kanan, karakternya di kiri. */
+  @media (min-aspect-ratio: 11/10) and (min-width: 560px) {
+    .select {
+      left: auto;
+      width: min(25rem, 54vw);
+      max-height: calc(100dvh - 1.5rem);
+      overflow-y: auto;
+    }
+    .intro {
+      right: calc(min(25rem, 54vw) + 1.75rem);
+    }
+  }
+  @media (min-aspect-ratio: 11/10) and (min-width: 900px) and (min-height: 620px) {
+    .select {
+      top: 0.75rem;
+      align-content: center;
+    }
+    .isian {
+      gap: 1rem;
+      height: 25rem;
+      align-content: center;
+    }
+    .select .geser {
+      flex-wrap: wrap;
+      padding-right: 0;
+      mask-image: none;
+    }
+    .baris {
+      align-items: start;
+    }
+    .baris span {
+      line-height: 44px;
+    }
+    .bagian.bagian button {
+      flex: 1 0 22%;
+    }
+  }
+  .ganti {
+    min-height: 48px;
+    border: 2px solid #8a4a2b;
+    border-radius: 12px;
+    background: none;
+    color: #43120f;
+    font: 600 1rem var(--body);
+    cursor: pointer;
+  }
+  /* Pose berjajar satu baris dan bisa digeser, supaya fotonya tetap terlihat. */
+  .pose {
+    flex-basis: 100%;
+    display: flex;
+    gap: 0.4rem;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pose button {
+    flex: none;
   }
   .card a,
   .sheet a:not(.go) {
@@ -1175,9 +1577,14 @@
     font: 600 0.8rem var(--body);
     cursor: pointer;
   }
+  .menu.kamera {
+    right: calc(max(0.9rem, env(safe-area-inset-right)) + 56px);
+    display: grid;
+    place-items: center;
+  }
   .toast {
     position: fixed;
-    top: calc(max(0.8rem, env(safe-area-inset-top)) + 7rem);
+    top: calc(max(0.8rem, env(safe-area-inset-top)) + 11.4rem); /* di bawah papan hitung mundur */
     left: 50%;
     width: max-content;
     max-width: calc(100% - 2rem);
@@ -1191,6 +1598,12 @@
     pointer-events: none;
     transition: 0.25s;
   }
+  @media (max-height: 480px) and (min-width: 560px) {
+    .toast {
+      top: calc(max(0.8rem, env(safe-area-inset-top)) + 7.4rem);
+      max-width: calc(100% - 20rem);
+    }
+  }
   .toast.show {
     translate: -50% 0;
     opacity: 1;
@@ -1202,6 +1615,11 @@
     display: grid;
     grid-template-columns: 62px 62px;
     gap: 0.5rem;
+  }
+  @media (max-height: 480px) and (min-width: 560px) {
+    .acts.full {
+      grid-template-columns: repeat(4, 62px);
+    }
   }
   /* Tangan penuh: pilihan untuk makanan yang dibawa. */
   .acts.full {
@@ -1542,9 +1960,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.4rem 0;
   }
-  .sheet .adat.empat {
-    grid-template-columns: repeat(4, 1fr);
-  }
   .sheet .adat span {
     grid-column: 1 / -1;
     margin: 0;
@@ -1562,6 +1977,13 @@
   }
   .sheet .adat button:last-child {
     border-radius: 0 12px 12px 0;
+  }
+  .sheet .adat.empat {
+    gap: 0.4rem;
+  }
+  .sheet .adat.empat button {
+    margin: 0;
+    border-radius: 12px;
   }
   .sheet[open] {
     animation: rise 0.3s ease-out;

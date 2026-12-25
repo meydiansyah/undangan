@@ -1,6 +1,6 @@
 // Jalankan: node src/game/move.check.mjs
 import assert from 'node:assert/strict'
-import { step, langkah, rute, dorong, LIMIT } from './move.js'
+import { step, langkah, rute, dorong, mundur, LIMIT } from './move.js'
 
 assert.deepEqual(step({ x: 0, z: 0 }, 1, -1, []), { x: 1, z: -1 })
 assert.equal(step({ x: 0, z: 0 }, 99, 0, []).x, LIMIT)
@@ -37,4 +37,8 @@ assert(dorongTerus(dinding).z > 0.9 && Math.abs(dorongTerus(dinding).x) < 0.6, '
 assert.deepEqual(dorong(3, 0, 56), { x: 0, y: 0 })
 assert.equal(dorong(0, -40, 56).y, -1)
 assert.equal(dorong(0, 0, 56).x, 0)
+const papan = [{ x: 0, z: 4, r: 0.7 }]
+assert.equal(mundur({ x: 0, z: 0 }, 0, 1, 6, papan), 3, 'kamera berhenti di depan papan')
+assert.equal(mundur({ x: 0, z: 0 }, 0, -1, 6, papan), 6, 'papan di sisi lain tidak menghalangi')
+assert.equal(mundur({ x: 3, z: 0 }, 0, 1, 6, papan), 6, 'papan di samping garis tidak menghalangi')
 console.log('move OK')

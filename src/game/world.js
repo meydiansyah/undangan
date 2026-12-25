@@ -2,19 +2,23 @@
 import * as THREE from 'three'
 import { gonjongRow, KAYON } from '../lib/ornaments.js'
 import { couple, gallery, story } from '../lib/config.js'
-import { makePerson, COUPLES, songket, sway, berjabat, bayanganTokoh, LAMA_SALAMAN } from './people.js'
+import { makePerson, buang, menoleh, COUPLES, songket, sway, berjabat, berpose, bayanganTokoh, LAMA_SALAMAN } from './people.js'
+import { spesifikasi } from './rupa.js'
+import { POSE } from './pose.js'
+import { createPasangan, SISI } from './pasangan.js'
 import { mat, mesh, ball, box, cyl, cone, outlined, canvasTexture, textTexture, rewrite, merge, nanti } from './toon.js'
 import { rumahGadang, rangkiang, atap } from './gadang.js'
-import { naskah, HURUF } from './naskah.js'
+import { naskah, jam, HURUF } from './naskah.js'
 import { papan } from './papan.js'
 import { rangkaKisah, JARAK } from './kisah.js'
-import { PLACES, FRAMES, SHOTS, SPOTS, RACKS, CHARACTERS, GATES, PLANG, TREES } from './tata.js'
-import { langkah } from './move.js'
+import { PLACES, FRAMES, SHOTS, SPOTS, RACKS, GATES, PLANG, TREES, KAMERA } from './tata.js'
+import { langkah, mundur } from './move.js'
 import { meja, tempatSampah, jamuan, TEMPAT_SAMPAH } from './prasmanan.js'
 import { createLife } from './life.js'
 import { konfeti } from './konfeti.js'
 import { gerak, PANJANG } from './tari.js'
 import { scenery, HORIZON } from './scenery.js'
+import { selatan } from './horizon.js'
 
 const GOLD = 0xf2bb45
 const RED = 0xb3262b
@@ -28,6 +32,14 @@ const ANTREAN = [
   { ke: [2.5, -12.1] }, { ke: [-2.5, -12.1] }, { ke: [-2.8, -13.85] }, { salaman: 0 },
   { ke: [-2.5, -12.5] }, { pose: true },
 ]
+// Berdua: pemain menepi seusai bersalaman, dan partner menyusul dari belakang. `tunggu` = sampai langkah pemain yang ke berapa.
+const ANTREAN_BERDUA = [...ANTREAN.slice(0, 7), { ke: [-3.9, -12.1] }, { pose: true }]
+const ANTREAN_PARTNER = [
+  { ke: [3.9, -11.9] }, { tunggu: 4 }, { ke: [2.8, -13.85] }, { salaman: 1 },
+  { ke: [2.5, -12.1] }, { tunggu: 8 }, { ke: [-2.3, -12.1] }, { ke: [-2.8, -13.85] }, { salaman: 0 },
+]
+const RIAS = 10.8 // letak ruang rias (z), di tengah pelataran
+const WAJAH = ['kepala', 'muka', 'raut'] // bagian yang disorot dari dekat
 const NEAR = 3.6
 
 // Bentuk dari path SVG: tengah-bawah di titik nol, lebar sesuai permintaan, diberi tebal.
@@ -291,7 +303,13 @@ function decorate(id, g, variants, actors, boards, guest) {
       if (x) g.add(outlined(cyl(0.09, 0.11, 1.2, WOOD, PLANG + x, 0.5, -0.1)))
       block(PLANG + x, 0, 0.5)
     }
-    for (const x of GATES) block(x, 0, 0.6)
+    // Tanggal akad di tiang kiri, resepsi di tiang kanan.
+    GATES.forEach((x, i) => {
+      const b = papan(1.45, 1.95, naskah(id, i + 1, guest), 480)
+      b.position.set(x, 1.6, 0.72)
+      g.add(b)
+      block(x, 0, 0.6)
+    })
   } else if (id === 'mempelai') {
     // Dipotong dari satu foto. Mempelai pria di kiri, supaya keduanya tetap saling menatap.
     ;['wanita', 'pria'].forEach((who, i) => {
@@ -493,7 +511,33 @@ const chase = (pos, speed, goal, time, dt) => {
   }
 }
 
-export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPhoto, onHold, onLaid, onReach, onBuka, onJauh, onAntre, onCouple, onMelati, onTimang, sound, suara }) {
+// Papan hitung mundur beratap adat yang melayang di depan kamera. Titik nolnya di tengah papan, lebarnya LEBAR_JAM.
+const LEBAR_JAM = 9.9
+function papanJam(variants) {
+  const g = new THREE.Group()
+  const map = textTexture(1024, 288, jam)
+  const layar = mesh(new THREE.PlaneGeometry(9.6, 2.7), new THREE.MeshBasicMaterial({ map }))
+  const atapnya = (jawa) => {
+    const roof = new THREE.Group()
+    if (jawa) {
+      const bawah = limas(11, 1.7, 8, 0.4, 0.9, genteng())
+      bawah.position.y = 0.45
+      roof.add(bawah, box(11.1, 0.12, 1.75, GOLD, 0, 0, 0), box(8.2, 0.16, 0.45, GOLD, 0, 0.95, 0))
+    } else roof.add(atap(5.1, 0.85, 0.55, 0.9))
+    roof.position.set(0, 1.55, -0.25)
+    const jadi = merge(new THREE.Group().add(roof))
+    jadi.traverse((o) => (o.castShadow = false))
+    return jadi
+  }
+  const pair = { minang: nanti(() => atapnya(false)), jawa: nanti(() => atapnya(true)) }
+  variants.push(pair)
+  const bingkai = outlined(box(LEBAR_JAM, 3, 0.2, GOLD, 0, 0, -0.11), 0.06)
+  g.add(bingkai, layar, pair.minang, pair.jawa)
+  g.traverse((o) => (o.castShadow = o.receiveShadow = false))
+  return { g, layar, tulis: map.userData.redraw }
+}
+
+export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPhoto, onHold, onHoldTeman, onLaid, onReach, onBuka, onJauh, onAntre, onCouple, onMelati, onTimang, onJam, sound, suara }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   // HP mulai dari ketajaman sedang; layar kecil tidak memperlihatkan bedanya.
   let ratio = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.6 : 2)
@@ -530,7 +574,7 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     let label = null
     const g = new THREE.Group()
     g.position.set(p.x, 0, p.z)
-    colliders.push(...decorate(p.id, g, variants, actors, boards, guest).map((c) => ({ x: p.x + c.x, z: p.z + c.z, r: c.r })))
+    colliders.push(...decorate(p.id, g, variants, actors, boards, guest).map((c) => ({ x: p.x + c.x, z: p.z + c.z, r: c.r, milik: p.id })))
     // Cincin di tanah menandai tempat yang bisa dibuka.
     const glow = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.7, depthWrite: false })
     const ring = mesh(new THREE.RingGeometry(1.1, 1.3, 56), glow, 0, 0.07, p.ring)
@@ -545,6 +589,10 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     scene.add(g)
     return { ...p, group: g, label, ring, glow, x: p.x, z: p.z + p.ring, done: false }
   })
+
+  const layang = papanJam(variants)
+  layang.g.visible = false
+  scene.add(layang.g)
 
   // Penunjuk arah di bawah karakter, mengarah ke tempat berikutnya.
   const arrow = new THREE.Group()
@@ -568,9 +616,14 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
   const fx = particles(scene)
   const kertas = konfeti(scene)
   const bayang = () => (renderer.shadowMap.needsUpdate = true)
-  const life = createLife(scene, { colliders, markers, fx, reduced, guest, variants, sound, suara, bayang, onMelati, onCouple, onTimang })
+  const life = createLife(scene, { hadap: () => hadap(), onTangkap: (ayam) => menghadapi(ayam), colliders, markers, fx, reduced, guest, variants, sound, suara, bayang, onMelati, onCouple, onTimang })
   const buffet = PLACES.find((p) => p.id === 'prasmanan')
-  const food = jamuan(scene, { fx, reduced, colliders, sound, onHold, onLaid, bin: new THREE.Vector3(buffet.x + TEMPAT_SAMPAH[0], 0.8, buffet.z + TEMPAT_SAMPAH[1]) })
+  const bin = new THREE.Vector3(buffet.x + TEMPAT_SAMPAH[0], 0.8, buffet.z + TEMPAT_SAMPAH[1])
+  // Arah yang memperlihatkan bawaan orang: ke kamera, atau ke depan bila kameranya adalah mata pemain sendiri. `layar` = selalu ke kamera.
+  const hadap = (layar) => (kamera.id === 'mata' && !layar ? arah : arah + Math.PI)
+  const food = jamuan(scene, { fx, reduced, colliders, sound, onHold, onLaid, bin, hadap })
+  const foodTeman = jamuan(scene, { fx, reduced, colliders, sound, onHold: onHoldTeman, onLaid() {}, bin, hadap }) // yang dibawa partner
+  let lapar = 0 // jeda sebelum partner menyuap lagi
   let adat = awal.adat
   const tampilkan = (id) => {
     for (const v of variants) {
@@ -591,7 +644,7 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
   let dancing = 0 // sisa waktu menari
   let dance = 0
   let maju = 0 // selisih fase tari pemain dari para penari, supaya geraknya bisa diganti
-  let antre = null // { n, t } langkah ke berapa dalam ANTREAN
+  let antre = null // { rute, n, t, teman } langkah ke berapa dalam antrean, dan antrean partnernya
   let reach = '' // keadaan terakhir yang dikabarkan ke tombol
   let place = null // tempat berkegiatan khusus di dekat pemain
   let shot = null // yang sedang didekati kamera
@@ -606,31 +659,91 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
   let asleep = false // tertutup menu: tidak perlu digambar
   let dirty = false
 
-  const lineup = [] // karakter dibuat saat pertama kali dipilih
-  const tokoh = (i) => {
-    if (!lineup[i]) {
-      lineup[i] = makePerson(CHARACTERS[i])
-      lineup[i].position.set(0, 0, 12)
-      scene.add(lineup[i])
+  const pilihan = [] // karakter pemain dan partnernya, beserta rupa yang membentuknya
+  const dandani = (rupa) => {
+    for (const i of [0, 1]) {
+      const kunci = rupa[i] && JSON.stringify(rupa[i])
+      const lama = pilihan[i]
+      if (lama?.kunci === kunci) continue
+      pilihan[i] = rupa[i] && { kunci, tokoh: makePerson(spesifikasi(rupa[i])) }
+      if (pilihan[i]) {
+        const { tokoh } = pilihan[i]
+        scene.add(tokoh)
+        if (lama) {
+          tokoh.position.copy(lama.tokoh.position)
+          tokoh.rotation.copy(lama.tokoh.rotation)
+        } else if (player) dampingi(tokoh)
+      }
+      if (i) {
+        teman = pilihan[1]?.tokoh ?? null
+        foodTeman.carry(teman)
+      }
+      else {
+        aku = pilihan[0].tokoh
+        if (player) player = aku
+        food.carry(aku)
+        life.carry(aku)
+      }
+      if (lama) buang(lama.tokoh)
     }
-    return lineup[i]
+  }
+  const pasangan = createPasangan()
+  const dampingi = (tokoh) => {
+    const { x, z } = pasangan.samping(player.position, player.rotation.y)
+    tokoh.position.set(x, 0, z)
+    tokoh.rotation.y = player.rotation.y
   }
 
-  let player = null
-  let chosen = awal.chosen
-  tokoh(chosen)
+  let player = null // karakter pemain selama ia berjalan; kosong di ruang rias
+  let aku = null
+  let teman = null // partnernya, bila ada
+  let faseTeman = 0
+  let lajuTeman = 0
+  let rias = null // { siapa, bagian, atas, bawah } yang sedang didandani, dan tinggi kartu yang menutupi layar
+  let semula = null // tempat pemain sebelum masuk ruang rias
+  dandani(awal.rupa)
   let paused = false
   let near = null
   let phase = 0
   let amount = 0
   const input = { x: 0, y: 0 } // joystick
   const keys = new Set()
+  // Kamera pilihan tamu. `arah` = sudut pandangnya di tanah; hanya kamera yang ikut berputar yang mengubahnya.
+  let kamera = KAMERA[0]
+  let arah = Math.PI
+  let sisiSelatan = null
+  let lirik = -1 // sisa waktu mata melirik hidangan yang sedang disantap
+  let belokan = 0 // laju berbelok
+  const lihat = { x: 0, y: 0 } // menoleh dan mendongak dari arah badan, tanpa menggerakkan badannya
+  const rumah = colliders.filter((c) => c.milik === 'penutup')
+  const papanTinggi = Object.fromEntries(PLACES.map(({ id }) => [id, colliders.filter((c) => c.milik === id)]))
+  // Badannya berputar ke arah yang sedang dilihat, tanpa menggeser pandangannya.
+  const luruskan = (ke = arah + lihat.x) => {
+    if (kamera.id !== 'mata') return
+    if (jejak) jejak.arah += ke - arah
+    lihat.x -= ke - arah
+    arah = ke
+  }
+  // Menangkap ayam dari mata sendiri: badan dan pandangannya beralih ke ayam itu.
+  const menghadapi = (ayam) => {
+    if (kamera.id !== 'mata') return
+    luruskan(Math.atan2(ayam.x - player.position.x, ayam.z - player.position.z))
+    lihat.x = lihat.y = 0
+  }
+  let jejak = null // tempat dan arah pemain pada bingkai sebelumnya, untuk kamera yang terkunci padanya
+  const searah = () => {
+    arah = kamera.putar ? player.rotation.y : Math.PI
+    lihat.x = lihat.y = belokan = 0
+  }
+  // Menari dilihat dari luar, supaya geraknya tampak.
+  const dariMata = () => kamera.id === 'mata' && dancing <= 0 && !shot && !antre && !!player
   const look = new THREE.Vector3()
   const want = new THREE.Vector3()
   const wantPos = new THREE.Vector3()
   const lookSpeed = new THREE.Vector3()
   const posSpeed = new THREE.Vector3()
 
+  const lensa = () => (dariMata() ? 13 : 0) + (camera.aspect < 0.8 ? 58 : 45)
   const resize = () => {
     const w = canvas.clientWidth
     const h = canvas.clientHeight
@@ -638,7 +751,7 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     renderer.setSize(w, h, false)
     dirty = true
     camera.aspect = w / h
-    camera.fov = camera.aspect < 0.8 ? 58 : 45
+    camera.fov = lensa()
     camera.updateProjectionMatrix()
   }
   // Mengubah ukuran mengosongkan kanvas, jadi dikerjakan tepat sebelum bingkai berikutnya digambar. Kalau tidak, layar berkedip.
@@ -646,14 +759,24 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
   const ro = new ResizeObserver(() => (stale = dirty = true))
   ro.observe(canvas)
 
-  // Satu langkah menyalami mempelai. Pemain dijalankan sendiri, tanpa tombol.
+  // Satu langkah menyalami mempelai, untuk pemain lalu partnernya. Mereka dijalankan sendiri, tanpa tombol.
   const menyalami = (dt) => {
-    const s = ANTREAN[antre.n]
-    const p = player.position
-    const next = () => (antre = { n: antre.n + 1, t: 0 })
-    const face = (angle) => (player.rotation.y += Math.atan2(Math.sin(angle - player.rotation.y), Math.cos(angle - player.rotation.y)) * (1 - Math.exp(-dt * 11)))
-    const first = !antre.t
-    antre.t += dt
+    amount += ((mengantre(player, antre, dt) ? 0.7 : 0) - amount) * Math.min(1, dt * 12)
+    if (antre?.teman) lajuTeman += ((mengantre(teman, antre.teman, dt) ? 0.7 : 0) - lajuTeman) * Math.min(1, dt * 12)
+  }
+  // Mengembalikan true selama ia sedang berjalan.
+  const mengantre = (orang, q, dt) => {
+    const partner = q !== antre
+    const s = q.rute[q.n]
+    if (!s) return false
+    const p = orang.position
+    const next = () => {
+      q.n++
+      q.t = 0
+    }
+    const face = (angle) => (orang.rotation.y += Math.atan2(Math.sin(angle - orang.rotation.y), Math.cos(angle - orang.rotation.y)) * (1 - Math.exp(-dt * 11)))
+    const first = !q.t
+    q.t += dt
     if (s.ke) {
       const dx = s.ke[0] - p.x
       const dz = s.ke[1] - p.z
@@ -664,41 +787,54 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
         p.z += (dz / len) * move
         face(Math.atan2(dx, dz))
       } else next()
-      phase += move * 2.2
+      if (partner) faseTeman += move * 2.2
+      else phase += move * 2.2
+    } else if (s.tunggu) {
+      face(Math.PI)
+      if (antre.n >= s.tunggu) next()
     } else if (s.pose) {
-      face(0.2)
-      if (antre.t > 0.6) selesai()
+      face(q.teman ? 2.2 : 0.2)
+      if (q.t > 0.6 && !q.teman?.rute[q.teman.n]) selesai()
     } else {
       const pria = s.salaman === 1
       const x = pria ? 1.05 : -1.05
       face(pria ? -Math.PI / 2 : Math.PI / 2)
-      if (first) {
+      if (first && partner) {
+        if (!pria) {
+          onAntre('partner')
+          life.couple(x, 'Terima kasih sudah datang berdua!')
+          sound(2)
+        }
+      } else if (first) {
         onAntre(pria ? 'pria' : 'wanita')
         life.couple(x, pria ? (guest.length > 16 ? 'Terima kasih sudah datang!' : `Terima kasih, ${guest}!`) : 'Mohon doanya, ya!')
         sound(pria ? 1 : 2)
       }
-      if (antre.t > 1.9 && antre.t - dt <= 1.9) {
+      if (q.t > 1.9 && q.t - dt <= 1.9) {
         life.hearts(new THREE.Vector3(x, 0, -13.4), 2.9)
         sound(4)
       }
-      if (antre.t > LAMA_SALAMAN) next()
+      if (q.t > LAMA_SALAMAN) next()
     }
-    amount += ((s.ke ? 0.7 : 0) - amount) * Math.min(1, dt * 12)
     // Naik dan turun panggung pelaminan.
     p.y += ((p.z < -12.7 ? 0.45 : 0) - p.y) * Math.min(1, dt * 14)
+    return !!s.ke
   }
   const selesai = () => {
     antre = null
     player.position.set(-2.5, 0, -12.5)
     player.rotation.y = 0.2
-    amount = 0
+    amount = lajuTeman = 0
+    searah()
+    if (teman) dampingi(teman)
     life.clear(null)
     onAntre('foto')
   }
 
   const goal = () => {
     if (antre) {
-      const { salaman } = ANTREAN[antre.n]
+      // Setelah pemain selesai, kamera mengikuti partnernya.
+      const { salaman } = (antre.n > 6 && antre.teman?.rute[antre.teman.n]) || antre.rute[antre.n]
       const x = salaman === undefined ? player.position.x * 0.8 : salaman ? 1.8 : -1.8
       want.set(x, 2.3, -13.6)
       wantPos.set(x * 0.85, 3.1, camera.aspect < 0.8 ? -5.2 : -7.2)
@@ -718,6 +854,28 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       const overY = kenyal(geser.y - inY)
       want.set(shot.x + inX + overX, shot.y + inY + overY, shot.z)
       wantPos.set(shot.x + inX + overX * 2.2, Math.max(0.5, shot.y + shot.up + inY + overY * 1.7), shot.z + dist)
+    } else if (player && kamera.putar) {
+      const p = player.position
+      const fx = Math.sin(arah)
+      const fz = Math.cos(arah)
+      if (dariMata()) {
+        // Saat menyantap, pandangan melirik ke hidangannya.
+        if (lirik > 0) {
+          wantPos.set(p.x, p.y + 1.8, p.z)
+          want.set(p.x + fx * 0.75, p.y + 1.1, p.z + fz * 0.75)
+        } else {
+          // Merunduk ke ayam yang diraih, melirik ayam di pelukan, tersentak saat melempar, dan mendongak sedikit saat ayamnya diangkat.
+          const { bungkuk, ayun, peluk, lift, asal } = life.ayam.sikap()
+          const maju = 0.3 * bungkuk - 0.12 * ayun
+          wantPos.set(p.x + fx * maju, p.y + 1.8 - 0.7 * bungkuk - 0.08 * Math.max(0, ayun), p.z + fz * maju)
+          want.setFromSphericalCoords(6, Math.PI / 2 + 0.03 - lihat.y + peluk * 0.17 - lift * 0.12 + ayun * 0.07, arah + lihat.x).add(wantPos)
+          if (bungkuk) want.lerp(new THREE.Vector3(asal.x, 0.35, asal.z), bungkuk)
+        }
+      } else {
+        const jauh = mundur(p, -fx, -fz, 6.6, rumah) // jaraknya tetap; hanya rumah adat yang bisa menahannya
+        want.set(p.x + fx * 3 * (1 - dance), 1.9 - 0.6 * dance, p.z + fz * 3 * (1 - dance))
+        wantPos.set(p.x - fx * jauh, 2.5 + jauh * 0.24, p.z - fz * jauh)
+      }
     } else if (player) {
       const p = player.position
       const spotlight = markers.find((m) => m.id === near)
@@ -728,11 +886,21 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       const lift = (camera.aspect < 0.8 ? 2.4 : 3) + (spotlight ? 0.4 : 0)
       // Saat menari, pemainnya sendiri yang di tengah layar.
       want.set(p.x + leadX, lift + (1.1 - lift) * dance, p.z - 4 * (1 - dance) + leadZ)
-      wantPos.set(p.x + leadX * 0.5, 7.6 * close - 1.9 * dance, p.z + 10.4 * close + leadZ * 0.5)
+      const jauh = kamera.id === 'jauh' ? 1 + 0.85 * (1 - dance) : 1
+      wantPos.set(p.x + leadX * 0.5, (7.6 * close - 1.9 * dance) * jauh, p.z + 10.4 * close * jauh + leadZ * 0.5)
     } else {
-      // Karakter besar di tengah, di atas kartu pilihan.
-      want.set(0, 0.6, 12)
-      wantPos.set(0, 2.7, 18.2)
+      // Ruang rias: seluruh badan, atau wajahnya saja, pada bagian layar yang tidak tertutup kartu.
+      const { siapa, bagian, atas, bawah, kanan = 0 } = rias ?? { siapa: 0, atas: 90, bawah: 300 }
+      const wajah = WAJAH.includes(bagian)
+      const bebas = 1 - kanan / (canvas.clientWidth || 1) // di layar mendatar kartunya di kanan
+      const h = canvas.clientHeight || 700
+      const terbuka = Math.max(0.25, 1 - (atas + bawah) / h)
+      const tan = Math.tan((camera.fov * Math.PI) / 360)
+      const dist = Math.min(7.6, Math.max((wajah ? 1.75 : 3.05) / (2 * tan * terbuka), (wajah || !teman ? 1.8 : 3.5) / (2 * tan * camera.aspect * bebas)))
+      const x = teman ? (siapa ? SISI : -SISI) * (wajah ? 0.5 : 0.12) : 0
+      const y = wajah ? 1.72 : 1.2
+      want.set(x, y, RIAS)
+      wantPos.set(x, y + dist * 0.1, RIAS + dist)
     }
   }
   resize()
@@ -769,6 +937,38 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     setRatio(ratio * 0.8)
   }
 
+  // Mempelai berdiri di kelompok pelaminan, jadi titik yang ditatapnya dihitung dari sana.
+  const panggung = PLACES.find((p) => p.id === 'penutup').z
+  const tatapan = (p) => p && { x: p.x, y: p.y, z: p.z - panggung }
+
+  // Papan hitung mundur melayang di bagian atas layar, di sela tombol, dan terayun sedikit saat kameranya bergerak.
+  const tuju = new THREE.Vector3()
+  const melayang = (dt) => {
+    const { g } = layang
+    const baru = !g.visible
+    g.visible = !!player && !antre && zoom < 0.5
+    if (!g.visible) return
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    const tegak = w < 560
+    const lebar = tegak ? Math.min(240, w * 0.62) : Math.min(320, w * 0.4, h * 0.55)
+    const k = lebar / LEBAR_JAM // piksel tiap satuan papan
+    const x = tegak ? w / 2 : Math.max(w / 2, 245 + lebar / 2)
+    const y = (tegak ? 112 : 12 + 2.5 * k) + 1.5 * k
+    const jauh = Math.max(3.2, camera.near + 0.6)
+    const piksel = (2 * jauh * Math.tan((camera.fov * Math.PI) / 360)) / h
+    camera.updateMatrixWorld()
+    tuju.set((x - w / 2) * piksel, (h / 2 - y + (reduced ? 0 : Math.sin(t * 1.6) * 3)) * piksel, -jauh).applyMatrix4(camera.matrixWorld)
+    g.scale.setScalar(k * piksel * (1 - zoom * 2))
+    if (baru || reduced) {
+      g.position.copy(tuju)
+      g.quaternion.copy(camera.quaternion)
+      return
+    }
+    g.position.lerp(tuju, 1 - Math.exp(-dt * 9)).sub(tuju).clampLength(0, 0.1).add(tuju)
+    g.quaternion.slerp(camera.quaternion, 1 - Math.exp(-dt * 8))
+  }
+
   let last = performance.now()
   let span = 16
   let t = 0
@@ -790,14 +990,26 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     else if (player && !paused) {
       const dx = input.x + (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0)
       const dz = input.y + (keys.has('down') ? 1 : 0) - (keys.has('up') ? 1 : 0)
-      const len = Math.hypot(dx, dz)
-      // Setengah dorong berarti setengah laju.
+      // Kamera yang ikut berputar: dorongan ke samping membelokkan pandangan, makin jauh dorongannya makin cepat.
+      const { putar } = kamera
+      const belok = putar ? Math.max(-1, Math.min(1, dx)) : 0
+      belokan += (belok * Math.abs(belok) * 2 - belokan) * (1 - Math.exp(-dt * 10))
+      if (putar && dz && lihat.x) {
+        // Mulai berjalan: badannya menyusul ke arah yang sedang dilihat, pandangannya tetap.
+        luruskan()
+      }
+      arah -= belokan * dt
+      if (putar && (belok || dz)) player.rotation.y += Math.atan2(Math.sin(arah - player.rotation.y), Math.cos(arah - player.rotation.y)) * (1 - Math.exp(-dt * 14))
+      const kanan = putar ? 0 : dx
+      const maju = putar && dz > 0 ? -dz * 0.6 : -dz // mundur lebih pelan
+      const len = Math.hypot(kanan, maju)
+      // Setengah dorong berarti setengah laju. Arahnya menurut kamera.
       let aimX = 0
       let aimZ = 0
       if (len > 0.05) {
         const rate = SPEED / Math.max(1, len)
-        aimX = dx * rate
-        aimZ = dz * rate
+        aimX = (Math.sin(arah) * maju - Math.cos(arah) * kanan) * rate
+        aimZ = (Math.cos(arah) * maju + Math.sin(arah) * kanan) * rate
       }
       // Laju mengejar sasaran sedikit demi sedikit, jadi mulai dan berhentinya luwes.
       const ease = 1 - Math.exp(-dt * (len > 0.05 ? 8.5 : 11))
@@ -809,7 +1021,7 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
         const moved = Math.hypot(to.x - player.position.x, to.z - player.position.z)
         player.position.x = to.x
         player.position.z = to.z
-        const face = Math.atan2(velocity.x, velocity.y)
+        const face = putar ? arah : Math.atan2(velocity.x, velocity.y)
         const turn = Math.atan2(Math.sin(face - player.rotation.y), Math.cos(face - player.rotation.y))
         player.rotation.y += turn * (1 - Math.exp(-dt * 11))
         // Badan miring ke dalam saat berbelok.
@@ -846,6 +1058,18 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       velocity.set(0, 0)
     }
 
+    life.talks.visible = !!player // di ruang rias tidak ada yang menyela
+    if (teman && player && !antre) {
+      const p = teman.position
+      const to = pasangan.ikut(p, player.position, player.rotation.y, dt, colliders)
+      const [dx, dz] = [to.x - p.x, to.z - p.z]
+      const jalan = Math.hypot(dx, dz)
+      const hadap = jalan > 0.4 * dt ? Math.atan2(dx, dz) : player.rotation.y
+      teman.rotation.y += Math.atan2(Math.sin(hadap - teman.rotation.y), Math.cos(hadap - teman.rotation.y)) * (1 - Math.exp(-dt * 9))
+      p.set(to.x, 0, to.z)
+      if (jalan < 1) faseTeman += jalan * 2.2
+      lajuTeman += (Math.min(1, jalan / dt / (SPEED * 0.6)) - lajuTeman) * Math.min(1, dt * 10)
+    }
     if (player && !antre && (rise || player.position.y)) {
       rise -= 24 * dt
       if (life.payung.melayang()) rise = Math.max(rise, -1.6) // melayang turun
@@ -868,6 +1092,14 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       if (dancing > 0 && !reduced && Math.random() < dt * 14) kertas.tabur(player.position)
       salam -= dt
       player.userData.greet += ((salam > 0 ? 1 : 0) - player.userData.greet) * Math.min(1, dt * 9)
+      if (teman) {
+        // Partner ikut melompat, memberi salam, dan mendarat bersama.
+        const u = teman.userData
+        if (!antre) teman.position.y = player.position.y
+        Object.assign(u, { greet: player.userData.greet, squash: player.userData.squash })
+        u.blob.position.y = 0.05 - (antre ? 0 : teman.position.y)
+        u.blob.scale.copy(player.userData.blob.scale)
+      }
     }
     // Bingkai foto dan plang pelaminan membesar saat muncul.
     const pop = frame.visible ? frame : boards.penutup
@@ -876,7 +1108,7 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       pop.scale.setScalar(Math.max(0.001, framed))
       pop.rotation.z = (1 - framed) * -0.5
     }
-    life.update(dt, t, player, { dancing: dancing > 0, pace: velocity.length(), lead: life.step() + maju })
+    life.update(dt, t, player, { dancing: dancing > 0, pace: velocity.length(), lead: life.step() + maju, renggang: dariMata() ? 2 : 1.1 })
     const dekatku = { ayam: life.ayam.state(), bola: life.bola.state(), timang: life.bola.count(), payung: life.payung.state(), kembang: life.payung.melayang(), kawan: life.canShake(), menari: dancing > 0 }
     const state = Object.values(dekatku).join()
     if (player && state !== reach) {
@@ -912,20 +1144,63 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       player.userData.walk(phase, amount, t)
       if (dance > 0.02) {
         // Menghadap kamera selama menari.
-        if (dancing > 0) player.rotation.y -= Math.atan2(Math.sin(player.rotation.y), Math.cos(player.rotation.y)) * Math.min(1, dt * 6)
+        if (dancing > 0) {
+          const beda = player.rotation.y - arah - Math.PI
+          player.rotation.y -= Math.atan2(Math.sin(beda), Math.cos(beda)) * Math.min(1, dt * 6)
+        }
         sway(player, life.step() + maju, dance, adat)
+      }
+      if (teman) {
+        teman.userData.walk(faseTeman, lajuTeman, t + 1.7)
+        if (dance > 0.02) sway(teman, life.step() + maju - 0.25, dance, adat, -1)
       }
       life.equip(player, food.holding() || life.bawaan() ? 0 : dance)
       life.handshake(player)
-      life.hold(dt, t)
+      life.hold(dt, t, dariMata())
       food.update(dt, velocity.length() > 0.15)
+      if (antre) foodTeman.hide()
+      else {
+        // Partner menyantap hidangannya sendiri, suap demi suap, selagi berdiri.
+        if (foodTeman.holding() && lajuTeman < 0.2 && dance < 0.02 && !shot && (lapar -= dt) < 0) {
+          foodTeman.eat()
+          lapar = 4.2
+        }
+        foodTeman.update(dt, true)
+      }
       // Pemain mengecil lalu menghilang supaya tidak menutupi benda yang didekati.
       player.scale.setScalar(Math.max(0.001, 1 - zoom * 1.6))
       player.visible = zoom < 0.6
+      // Bila kamera ada di matanya, kepalanya tidak digambar; tangan dan badannya tetap terlihat.
+      const { x, y, z } = player.position
+      const didalam = Math.hypot(camera.position.x - x, camera.position.y - y - 1.6, camera.position.z - z) < 1.3
+      player.userData.head.scale.setScalar(didalam ? 0.0001 : 1)
+      if (kamera.id === 'ikut' && !shot && !antre) {
+        // Kameranya tidak bergeser, jadi yang menghalangi di antaranya yang disembunyikan.
+        life.minggir(camera.position, 2.4, player.position)
+        const [sx, sz] = [-Math.sin(arah), -Math.cos(arah)]
+        for (const m of markers) m.group.visible = m.id === 'penutup' || mundur(player.position, sx, sz, 7, papanTinggi[m.id]) === 7
+      }
+      lirik = Math.max(-1, lirik - dt)
+      if (teman) {
+        teman.scale.copy(player.scale)
+        teman.visible = player.visible
+      }
     } else {
-      const person = lineup[chosen]
-      person.rotation.y = reduced ? 0 : Math.sin(t * 0.7) * 0.5
-      person.userData.walk(0, 0, t)
+      // Ruang rias: yang dipilih menghadap ke sana kemari, atau berjalan di tempat untuk memperlihatkan caranya.
+      const jalan = rias?.bagian === 'badan'
+      const wajah = WAJAH.includes(rias?.bagian)
+      if (jalan) phase += dt * 11
+      for (const p of [aku, teman]) {
+        if (!p) continue
+        const dipilih = p === (rias?.siapa ? teman : aku)
+        p.position.set(teman ? (p === aku ? -SISI : SISI) / 2 : 0, 0, RIAS)
+        p.rotation.y = dipilih && jalan ? 0.75 : reduced ? 0 : Math.sin(t * 0.7) * (dipilih ? (wajah ? 0.4 : 0.5) : 0.15)
+        p.scale.setScalar(1)
+        p.visible = true
+        Object.assign(p.userData, { lean: 0, squash: 0, greet: 0 })
+        p.userData.blob.position.y = 0.05
+        p.userData.walk(dipilih && jalan ? phase : 0, dipilih && jalan ? 1 : 0, p === aku ? t : t + 1.7)
+      }
     }
 
     // Hidangan yang ditunjuk terangkat dan berputar.
@@ -936,22 +1211,26 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     })
     markers.forEach((m, i) => {
       // Disembunyikan bila menghalangi: di layar pilih, di antara kamera dan karakter, atau sudah didatangi.
-      const front = player ? m.z > player.position.z + 1.5 : m.z > 12
+      const front = player ? m.z > player.position.z + 1.5 : m.z > RIAS
       m.ring.visible = (!!player || !front) && !shot
       if (shot && m.label) m.label.visible = false
     })
     shower?.(t, camera.position)
     animate(t)
-    const disalami = (antre && ANTREAN[antre.n].salaman) ?? -1 // -1: tidak ada
+    // Yang sedang bersalaman: pemain, partnernya, atau keduanya dengan mempelai yang berbeda.
+    const jabatan = antre ? [[player, antre], [teman, antre.teman]].filter(([, q]) => q?.rute[q.n]?.salaman !== undefined).map(([orang, q]) => ({ orang, siapa: q.rute[q.n].salaman, t: q.t })) : []
     actors.forEach((a, i) => {
       a.userData.walk(0, 0, reduced ? 0 : t + i * 1.3)
       // Mempelai yang disalami berpaling ke pemain, lalu kembali menghadap tamu.
       const s = i % 2 ? 1 : -1
-      const kena = disalami >= 0 && i === disalami + (adat === 'jawa' ? 2 : 0)
+      const kena = jabatan.find((j) => i === j.siapa + (adat === 'jawa' ? 2 : 0))
       a.rotation.y += ((kena ? (s * Math.PI) / 2 : -s * 0.14) - a.rotation.y) * Math.min(1, dt * 7)
-      if (kena) berjabat(a, 1.75, antre.t)
+      // Menatap yang disalaminya, atau pemain dan tamu yang mendekati pelaminan.
+      const dekatku = player && !shot && Math.hypot(player.position.x - a.position.x, player.position.z - panggung - a.position.z) < 8.5 ? player.position : null
+      menoleh(a, tatapan(kena?.orang.position ?? dekatku ?? (shot ? null : life.terdekat(a.position.x, panggung + a.position.z, 6))), dt, 9, 0.9)
+      if (kena) berjabat(a, 1.75, kena.t)
     })
-    if (disalami >= 0) berjabat(player, 1.75, antre.t)
+    for (const j of jabatan) berjabat(j.orang, 1.75, j.t)
 
     if (balik) {
       // Papan maju, berputar, dan tulisannya berganti tepat saat tampak dari samping.
@@ -966,13 +1245,36 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
         balik = null
       }
     }
+    if (layang.g.visible && layang.detik !== (layang.detik = Math.floor(Date.now() / 1000))) layang.tulis()
     goal()
+    // Di belakang karakter, yang ada di antara lensa dan karakter (umbul-umbul, daun) tidak ikut digambar.
+    // Dari mata sendiri batasnya rapat, supaya lengannya tidak terpotong.
+    const lepas = player && !shot && !antre && zoom < 0.02
+    const mundurnya = lepas && kamera.id === 'ikut' ? Math.hypot(camera.position.x - player.position.x, camera.position.z - player.position.z) : 0
+    const batas = mundurnya ? Math.min(4.4, Math.max(0.5, mundurnya - 2.2)) : lepas && dariMata() ? 0.12 : 0.5
+    if (Math.abs(lensa() - camera.fov) > 0.01 || Math.abs(camera.near - batas) > 0.01) {
+      camera.near = batas
+      camera.fov = reduced ? lensa() : camera.fov + (lensa() - camera.fov) * (1 - Math.exp(-dt * 8))
+      camera.updateProjectionMatrix()
+    }
     zoom = reduced ? (shot ? 1 : 0) : zoom + ((shot ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 4.5))
+    // Kamera yang berputar terkunci pada pemain: ia dibawa persis sejauh pemain bergeser dan berbelok.
+    const kunci = kamera.putar && player && !shot && !antre ? { x: player.position.x, z: player.position.z, arah } : null
+    if (kunci && jejak) {
+      for (const v of [camera.position, look]) {
+        v.x -= jejak.x
+        v.z -= jejak.z
+        v.applyAxisAngle(camera.up, arah - jejak.arah)
+        v.x += kunci.x
+        v.z += kunci.z
+      }
+    }
+    jejak = kunci
     if (reduced) {
       camera.position.copy(wantPos)
       look.copy(want)
     } else {
-      const time = shot && pegang ? 0.12 : shot || zoom > 0.02 ? 0.5 : 0.3
+      const time = shot && pegang ? 0.12 : shot || zoom > 0.02 ? 0.5 : dariMata() ? (lirik > -0.6 ? 0.25 : 0.08) : 0.3
       chase(camera.position, posSpeed, wantPos, time, dt)
       chase(look, lookSpeed, want, time, dt)
     }
@@ -982,7 +1284,11 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     if (zoom > 0.002) {
       const h = canvas.clientHeight
       camera.setViewOffset(canvas.clientWidth, h, 0, (raised / 2) * zoom, canvas.clientWidth, h)
+    } else if (!player) {
+      const { atas, bawah, kanan = 0 } = rias ?? { atas: 90, bawah: 300 }
+      camera.setViewOffset(canvas.clientWidth, canvas.clientHeight, kanan / 2, (bawah - atas) / 2, canvas.clientWidth, canvas.clientHeight)
     } else if (camera.view?.enabled) camera.clearViewOffset()
+    melayang(dt)
     bayanganBulat()
     renderer.render(scene, camera)
   }
@@ -1039,6 +1345,22 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     ready,
     input,
     keys,
+    // Menggerakkan pandangan saja, sejauh geseran jari dalam piksel. Badan dan tempatnya tidak berubah.
+    toleh(dx, dy) {
+      lihat.x -= dx * 0.005
+      lihat.y = Math.max(-1, Math.min(0.9, lihat.y - dy * 0.005))
+    },
+    setKamera(id) {
+      kamera = KAMERA.find((k) => k.id === id)
+      if (kamera.putar) sisiSelatan ??= selatan(scene)
+      if (sisiSelatan) sisiSelatan.visible = !!kamera.putar
+      if (player) searah()
+      if (player && !shot && !antre) {
+        life.clear(null)
+        markers.forEach((m) => (m.group.visible = true))
+      }
+      dirty = true
+    },
     setAdat(id) {
       adat = id
       tampilkan(id)
@@ -1071,6 +1393,8 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       raise: life.ayam.raise,
       release: life.ayam.release,
       toss() {
+        luruskan() // dilempar ke arah yang dilihat
+        player.rotation.y = kamera.id === 'mata' ? arah : player.rotation.y
         life.ayam.toss()
         life.comment(player.position, 'Wah, ayamnya terbang!')
       },
@@ -1145,15 +1469,18 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     salami(on = true) {
       if (!on) return antre && selesai()
       if (!player || paused || antre) return
-      antre = { n: 0, t: 0 }
+      markers.forEach((m) => (m.group.visible = true))
+      antre = { rute: teman ? ANTREAN_BERDUA : ANTREAN, n: 0, t: 0, teman: teman && { rute: ANTREAN_PARTNER, n: 0, t: 0 } }
       dancing = dance = rise = 0
       velocity.set(0, 0)
       player.userData.lean = 0
       life.clear({ x: 0, z: -14, w: 6, far: 11, kata: true })
     },
-    // Foto bersama mempelai, dibingkai seperti cetakan. Mengembalikan gambar JPEG.
-    photograph(caption) {
-      const hidden = [arrow, life.talks, life.kata, ...markers.flatMap((m) => [m.label, m.ring])].filter((o) => o?.visible)
+    // Foto bersama mempelai dengan pose dari pose.js, dibingkai seperti cetakan. Mengembalikan gambar JPEG.
+    photograph(caption, id) {
+      const pose = POSE.find((p) => p.id === id)
+      const tampak = markers.map((m) => m.group.visible)
+      const hidden = [layang.g, arrow, life.talks, life.kata, ...life.kebun, ...markers.flatMap((m) => [m.label, m.ring])].filter((o) => o?.visible)
       const at = player.position.clone()
       const turn = player.rotation.y
       const from = camera.position.clone()
@@ -1162,22 +1489,31 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       framed = 0
       markers.forEach((m) => (m.group.visible = m.id === 'penutup' || m.id === 'galeri'))
       life.clear({ x: 0, z: -15, w: 6, far: 16 })
-      player.position.set(-2.5, 0, -12.5)
-      player.rotation.y = 0.2
-      player.scale.setScalar(1)
-      player.visible = true
-      const u = player.userData
-      Object.assign(u, { greet: 1, lean: 0, squash: 0 })
+      // Sendiri di kiri mempelai, berdua mengapit mereka, atau berdua rapat di kiri.
+      const letak = !teman ? [[-2.5, 0.2]] : pose.berdua ? [[-3.2, 0.16], [-1.8, 0.06]] : [[-2.4, 0.2], [2.4, -0.2]]
+      const kembali = teman && { at: teman.position.clone(), turn: teman.rotation.y }
       food.hide()
-      u.blob.position.y = 0.05
-      u.walk(0, 0, 1)
+      foodTeman.hide()
+      // Yang bertanduk (tikuluak) berdiri di sisi luar, supaya tanduknya tidak menutupi wajah mempelai.
+      const orang = pose.berdua && pilihan[1].kunci.includes('tikuluak') ? [teman, player] : [player, teman]
+      const lepas = letak.map(([x, putar], i) => {
+        const p = orang[i]
+        p.position.set(x, 0, -12.5)
+        p.rotation.y = putar
+        p.scale.setScalar(1)
+        p.visible = true
+        p.userData.blob.position.y = 0.05
+        return berpose(p, pose, i ? -1 : 1)
+      })
+      if (pose.mempelai) for (const i of [0, 1]) lepas.push(berpose(actors[i + (adat === 'jawa' ? 2 : 0)], pose, i ? -1 : 1))
       camera.clearViewOffset()
       renderer.setPixelRatio(1)
       renderer.setSize(1000, 1100, false)
       camera.aspect = 1000 / 1100
-      camera.fov = 40
-      camera.position.set(-0.85, 2.7, -4.6)
-      camera.lookAt(-0.85, 1.95, -13.6)
+      const tengah = !teman ? -0.85 : pose.berdua ? -0.7 : 0
+      camera.fov = teman ? 50 : 40
+      camera.position.set(tengah, 2.7, -4.6)
+      camera.lookAt(tengah, teman ? 2.15 : 1.95, -13.6)
       camera.updateProjectionMatrix()
       renderer.render(scene, camera)
       const paper = document.createElement('canvas')
@@ -1198,10 +1534,15 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       g.font = '500 36px "Jost Variable", system-ui, sans-serif'
       g.fillText(caption, 540, 1294, 960)
       // Kembalikan semuanya seperti semula.
+      lepas.forEach((f) => f())
       hidden.forEach((o) => (o.visible = true))
+      markers.forEach((m, i) => (m.group.visible = tampak[i]))
       player.position.copy(at)
       player.rotation.y = turn
-      u.greet = 0
+      if (teman) {
+        teman.position.copy(kembali.at)
+        teman.rotation.y = kembali.turn
+      }
       camera.position.copy(from)
       renderer.setPixelRatio(ratio)
       resize()
@@ -1213,26 +1554,33 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     fireworks() {
       if (!reduced) rockets = 14
     },
-    choose(i) {
-      chosen = i
-      tokoh(i)
-      lineup.forEach((p, j) => (p.visible = j === i))
-      if (!player || player === lineup[i]) return
-      // Berganti baju di tempat, saat adatnya diganti di tengah jalan.
-      const { position, rotation, scale } = player
-      player = lineup[i]
-      player.position.copy(position)
-      player.rotation.copy(rotation)
-      player.scale.copy(scale)
-      food.carry(player)
-      life.carry(player)
+    // Rupa pemain, dan rupa partnernya bila ada (rupa.js). Yang tidak berubah tidak dibuat ulang.
+    dandani,
+    // Masuk ruang rias, atau mengubah apa yang disorot. Tanpa isi: kembali ke tempat semula.
+    rias(now) {
+      rias = now
+      if (now && player) {
+        semula = { at: player.position.clone(), turn: player.rotation.y }
+        player = null
+        rise = dancing = dance = salam = 0
+        velocity.set(0, 0)
+        life.clear({ x: 0, z: RIAS, w: 3, far: 11 })
+      } else if (!now && semula) {
+        player = aku
+        player.position.copy(semula.at).setY(0)
+        player.rotation.y = semula.turn
+        searah()
+        semula = null
+        if (teman) dampingi(teman)
+        life.clear(null)
+      }
     },
     start() {
-      player = lineup[chosen]
+      player = aku
       player.position.set(0, 0, 18.6) // tepat di gerbang: tombol Buka pertama langsung muncul
       player.rotation.y = Math.PI
-      food.carry(player)
-      life.carry(player)
+      searah()
+      if (teman) dampingi(teman)
     },
     // Ketuk orang, ayam, atau benda untuk menyapanya, dan papan untuk membukanya. Yang dalam jangkauan langsung disalami atau diambil.
     tap(clientX, clientY) {
@@ -1240,6 +1588,7 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       // Sambil menimang, ketukan di mana saja menyambut bolanya.
       if (life.bola.count()) return life.bola.timang()
       aim(clientX, clientY)
+      if (ray.intersectObject(layang.layar, false).length) return onJam()
       const { m, jauh } = papanDi()
       const hit = life.poke(ray.ray, m.id === 'penutup' ? Infinity : jauh) // papan pelaminan belum tampak, jadi tidak menutupi mempelai
       const at = player.position
@@ -1256,10 +1605,15 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
     dishAt,
     point: (i) => (picked = i),
     hold: food.hold,
+    holdTeman(id) {
+      lapar = 1.5
+      foodTeman.hold(id)
+    },
     pick: food.pick,
     put: food.put,
     eat() {
       food.eat()
+      lirik = 2.8
       if (Math.random() < 0.4) life.comment(player.position, 'Selamat makan!')
     },
     toss() {
@@ -1306,6 +1660,7 @@ export function createWorld(canvas, { reduced, guest, awal, onNear, onSpot, onPh
       rise = 0
       player.position.set(m.x, 0, m.z + 0.3)
       player.rotation.y = Math.PI
+      searah()
     },
     visit(id) {
       const m = markers.find((m) => m.id === id)

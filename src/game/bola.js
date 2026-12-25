@@ -7,7 +7,7 @@ const BALL = 0.4
 const KAKI = 0.5 // tinggi bola saat disentuh kaki
 const PUNCAK = 2.1 // naiknya dari kaki
 
-export function createBola(scene, { colliders, fx, reduced, sound, onTimang }) {
+export function createBola(scene, { colliders, fx, reduced, sound, onTimang, hadap }) {
   const weave = canvasTexture(256, 128, (g, w, h) => {
     g.fillStyle = '#7a4a22'
     g.fillRect(0, 0, w, h)
@@ -79,7 +79,7 @@ export function createBola(scene, { colliders, fx, reduced, sound, onTimang }) {
       roll.set(0, 0, 0)
       rattan.rotation.set(0, 0, 0)
       owner.userData.rig.add(rattan)
-      owner.rotation.y = 0 // menghadap kamera
+      owner.rotation.y = hadap() // menghadap kamera
       sound(2)
     },
     // Menimang: disentuh lagi saat bolanya turun. Terlalu cepat berarti kakinya belum siap sebentar.

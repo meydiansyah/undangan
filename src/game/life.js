@@ -1,7 +1,7 @@
 // Penghuni pelataran: tamu, penari, pemusik, ayam, kupu-kupu, bola rotan, dan melati yang bisa dikumpulkan.
 import * as THREE from 'three'
 import { mesh, box, cyl, cone, merge, khusus, nanti, coarse } from './toon.js'
-import { makePerson, plate, flowerShape, sway, berjabat, LAMA_SALAMAN } from './people.js'
+import { makePerson, plate, flowerShape, sway, berjabat, LAMA_SALAMAN, menoleh } from './people.js'
 import { createAyam } from './ayam.js'
 import { createBola } from './bola.js'
 import { createPayung } from './payung.js'
@@ -100,6 +100,14 @@ function bubble(scene, size = 1) { // scene: kelompok balon, supaya bisa disembu
       const k = Math.min(1, (2.6 - left) * 6, Math.max(0.01, left * 6))
       const far = at ? Math.min(2.3, Math.max(1, Math.hypot(p.x - at.x, p.z - at.z - 10.4) / 14)) : 1
       sprite.scale.set(2.9 * size * k * far, 0.85 * size * k * far, 1)
+      if (!sprite.visible) return
+      // Balon yang akan menindih balon lain naik ke atasnya. Yang lebih jauh tampak lebih tinggi, karena kameranya melihat dari atas.
+      const layar = (o) => o.position.y - o.position.z * 0.42
+      for (const o of scene.children) {
+        if (o === sprite) break
+        const [lebar, tinggi] = [(o.scale.x + sprite.scale.x) / 2, (o.scale.y + sprite.scale.y) / 2]
+        if (o.visible && Math.abs(o.position.x - p.x) < lebar && Math.abs(layar(o) - layar(sprite)) < tinggi) sprite.position.y += tinggi - (layar(sprite) - layar(o))
+      }
     },
   }
 }
@@ -122,7 +130,7 @@ function gongs() {
   return merge(g)
 }
 
-export function createLife(scene, { colliders, markers, fx, reduced, guest, variants, sound, suara, bayang, onMelati, onCouple, onTimang }) {
+export function createLife(scene, { colliders, markers, fx, reduced, guest, variants, sound, suara, bayang, onMelati, onCouple, onTimang, hadap, onTangkap }) {
   const talks = new THREE.Group()
   const kata = new THREE.Group() // balon mempelai, tetap tampak saat pemain menyalami mereka
   scene.add(talks, kata)
@@ -205,7 +213,7 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
   }
 
   /* ayam dan kupu-kupu */
-  const ayam = createAyam(scene, { colliders, fx, reduced, sound, suara })
+  const ayam = createAyam(scene, { colliders, fx, reduced, sound, suara, hadap, onTangkap })
   const chickens = ayam.list
   const wing = new THREE.CircleGeometry(0.17, 12)
   const flies = Array.from({ length: 7 }, (_, i) => {
@@ -224,7 +232,7 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
     return { p, wings, x: Math.sin(a) * 13, z: Math.cos(a) * 13, seed: i * 1.7 }
   })
 
-  const bola = createBola(scene, { colliders, fx, reduced, sound, onTimang })
+  const bola = createBola(scene, { colliders, fx, reduced, sound, onTimang, hadap })
   const { rattan, under, roll } = bola
   const payung = createPayung(scene, { colliders, fx, reduced, sound, bayang })
   const tangan = [ayam, bola, payung] // yang bisa dibawa pemain, satu saja
@@ -289,12 +297,13 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
     },
     talks,
     kata,
+    kebun,
     ayam,
     bola,
     payung,
     bawaan,
     carry: (player) => tangan.forEach((o) => o.carry(player)),
-    hold: (dt, t) => tangan.forEach((o) => o.hold(dt, t)),
+    hold: (dt, t, mata) => tangan.forEach((o) => o.hold(dt, t, mata)), // mata = dilihat dari mata pemain sendiri
     // Mengosongkan tangan: ayam dan bola turun di sini, payung kembali ke tempatnya.
     lepas() {
       if (ayam.holding()) ayam.release()
@@ -387,13 +396,33 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
     },
     // Sembunyikan yang menghalangi kamera saat mendekat ke sebuah tempat.
     clear(view) {
-      const all = [...guests.map((g) => g.p), ...chickens.map((c) => c.p), rattan, ...payung.list.map((c) => c.p)]
+      const all = [...guests.map((g) => g.p), ...dancers.map((d) => d.p), ...chickens.map((c) => c.p), rattan, ...payung.list.map((c) => c.p)]
       for (const p of all) p.visible = p === bawaan() || !view || Math.abs(p.position.x - view.x) > view.w || p.position.z < view.z - 0.5 || p.position.z > view.z + view.far
       under.visible = rattan.visible && !bola.holding()
       talks.visible = !view
       kata.visible = !view || !!view.kata
     },
+    // Orang yang berdiri tepat di depan lensa tidak digambar, supaya pemain tetap terlihat.
+    // Begitu juga yang berdiri di antara lensa dan pemain.
+    minggir(lensa, r, at) {
+      const jauh = Math.hypot(at.x - lensa.x, at.z - lensa.z) || 1
+      for (const { p } of [...guests, ...dancers]) {
+        const [dx, dz] = [p.position.x - lensa.x, p.position.z - lensa.z]
+        const maju = (dx * (at.x - lensa.x) + dz * (at.z - lensa.z)) / jauh
+        const samping = Math.sqrt(Math.max(0, dx * dx + dz * dz - maju * maju))
+        p.visible = Math.hypot(dx, dz) > r && !(maju > 0 && maju < jauh - 1 && samping < 1)
+      }
+    },
     step: () => w,
+    // Letak tamu yang paling dekat dari sebuah titik, dalam jarak r.
+    terdekat(x, z, r) {
+      let best = null
+      for (const { p } of guests) {
+        const d = Math.hypot(p.position.x - x, p.position.z - z)
+        if (d < r) [best, r] = [p.position, d]
+      }
+      return best
+    },
     // Pemain ikut membawa piring atau selendang selama menari.
     equip(player, k) {
       if (mineProps && (k < 0.3 || mineProps.key !== adat || mineProps.player !== player)) {
@@ -404,7 +433,7 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
       mineProps ??= { player, key: adat, props: properti(player, adat) }
       seimbang(mineProps.props, w)
     },
-    update(dt, t, player, { dancing, pace, lead }) {
+    update(dt, t, player, { dancing, pace, lead, renggang }) { // renggang = jarak terdekat tamu ke pemain
       const at = player?.position
       if (at) dilihat = at
       for (let i = later.length; i--; ) if ((later[i].wait -= dt) < 0) later.splice(i, 1)[0].run()
@@ -445,7 +474,7 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
           const to = step(p.position, (at.x + (p.position.x < at.x ? -1.5 : 1.5) - p.position.x) * k, (at.z - p.position.z) * k, colliders)
           p.position.set(to.x, 0, to.z)
           turnTo(player, Math.atan2(p.position.x - at.x, p.position.z - at.z), dt * 10)
-        } else if (d < (join ? 1.7 : 1.1)) {
+        } else if (d < (join ? Math.max(1.7, renggang) : renggang)) {
           // Menyingkir supaya tidak bertumpuk dengan pemain.
           const push = (dt * 4) / (d || 1)
           const to = step(p.position, (p.position.x - at.x) * push, (p.position.z - at.z) * push, colliders)
@@ -517,6 +546,8 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
         kegiatan.gaya(g, dt, w, aktif)
         // Tamu meniru gerak pemain atau para penari, menyusul satu per satu.
         if (g.ikut > 0.02) sway(p, (join ? lead : w) - g.nomor * 0.25, g.ikut, adat, g.sisi)
+        // Yang sedang menyuap hanya melirik, supaya suapannya tetap sampai ke mulut.
+        menoleh(p, join ? null : at, dt, 5, aktif && g.kini?.gaya === 'makan' ? 0.4 : 1.1)
         if (salaman) berjabat(p, d, jabat.t)
         g.talk.follow(p.position, 2.95 * g.size + 0.45, dt, at)
       }
@@ -540,7 +571,7 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
         const r = 4.9 + Math.cos(w * 0.25) * 0.8
         const goX = Math.sin(next) * r
         const goZ = Math.cos(next) * r
-        if (!reduced && (!at || Math.hypot(goX - at.x, goZ - at.z) > 1.5)) {
+        if (!reduced && (!at || Math.hypot(goX - at.x, goZ - at.z) > renggang + 0.4)) {
           d.now = next
           // Mengejar tempatnya sedikit demi sedikit, jadi tidak melompat setelah jalannya terhalang pemain.
           const k = Math.min(1, dt * 5)
@@ -555,10 +586,12 @@ export function createLife(scene, { colliders, markers, fx, reduced, guest, vari
         const face = d.greet > 0 && at ? Math.atan2(at.x - p.position.x, at.z - p.position.z) : Math.sin(w * 0.25) * 0.4 - Math.max(-1, Math.min(1, p.position.x / 2)) * 0.35
         d.hadap += Math.atan2(Math.sin(face - d.hadap), Math.cos(face - d.hadap)) * Math.min(1, dt * 7)
         p.rotation.y = d.hadap + d.spin ** 2 * Math.PI * 2
+        menoleh(p, d.spin || dancing ? null : at, dt, 4.5, 0.9)
       }
       players.forEach((p, i) => {
         p.userData.walk(0, 0, t + i)
         p.userData.arms.forEach((arm, k) => arm.rotation.set(-1.05 + Math.max(0, Math.sin(w * 2 + k * Math.PI + i)) * -0.45, 0, (k ? 1 : -1) * 0.12))
+        menoleh(p, at, dt, 5, 0.9)
       })
 
       bola.update(dt, at, pace, guests, (g) => {
