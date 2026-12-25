@@ -47,7 +47,7 @@ const RAIH = 0.42
 const LEPAS = 0.32
 const USAI = 0.7
 
-export function createAyam(scene, { colliders, fx, reduced, sound, suara, hadap, onTangkap }) {
+export function createAyam(scene, { colliders, fx, reduced, sound, suara, hadap, onTangkap, capai }) {
   const colors = [0xd98a3f, 0xfff0dc, 0xc4643a, 0xfff0dc]
   const list = CHICKENS.map(([x, z], i) => {
     const c = { ...chicken(colors[i]), color: colors[i], goal: null, wait: rnd(0, 2), home: { x, z }, phase: 0, flap: 0, breath: NAPAS, fly: null, petok: rnd(0.5, 4) }
@@ -102,6 +102,7 @@ export function createAyam(scene, { colliders, fx, reduced, sound, suara, hadap,
     list,
     state: () => (held ? (high ? 'angkat' : 'peluk') : near ? 'dekat' : null),
     holding: () => held?.p,
+    sasaran: () => (held ? null : near?.p),
     carry(player) {
       owner = player
       if (held) owner.userData.rig.add(held.p)
@@ -222,6 +223,11 @@ export function createAyam(scene, { colliders, fx, reduced, sound, suara, hadap,
           continue
         }
         const d = at ? Math.hypot(at.x - p.position.x, at.z - p.position.z) : 99
+        const raih = at ? capai(p.position) : 99
+        if (raih < best) {
+          best = raih
+          near = c
+        }
         let speed = 0
         let dx = 0
         let dz = 0
@@ -233,10 +239,6 @@ export function createAyam(scene, { colliders, fx, reduced, sound, suara, hadap,
           speed = c.breath ? 5.5 : 2
           c.petok = Math.min(c.petok, 0.9) // ribut saat dikejar
           c.goal = null
-          if (d < best) {
-            best = d
-            near = c
-          }
         } else {
           c.breath = Math.min(NAPAS, c.breath + dt * 0.4)
           if (c.goal) {

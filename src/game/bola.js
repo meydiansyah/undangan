@@ -2,12 +2,13 @@
 import * as THREE from 'three'
 import { mesh, canvasTexture } from './toon.js'
 import { step } from './move.js'
+import { raih } from './people.js'
 
 const BALL = 0.4
 const KAKI = 0.5 // tinggi bola saat disentuh kaki
 const PUNCAK = 2.1 // naiknya dari kaki
 
-export function createBola(scene, { colliders, fx, reduced, sound, onTimang, hadap }) {
+export function createBola(scene, { colliders, fx, reduced, sound, onTimang, hadap, capai }) {
   const weave = canvasTexture(256, 128, (g, w, h) => {
     g.fillStyle = '#7a4a22'
     g.fillRect(0, 0, w, h)
@@ -66,6 +67,7 @@ export function createBola(scene, { colliders, fx, reduced, sound, onTimang, had
     under,
     roll,
     state: () => (held ? 'pegang' : near ? 'dekat' : null),
+    sasaran: () => (near && !held ? rattan : null),
     count: () => tim?.n ?? 0,
     holding: () => (held ? rattan : undefined),
     carry(player) {
@@ -108,12 +110,17 @@ export function createBola(scene, { colliders, fx, reduced, sound, onTimang, had
       sound(3)
     },
     // Dipanggil setelah gerak badan dihitung.
-    hold(dt, t) {
+    hold(dt, t, mata) {
       if (!held) return
       const { arms, legs } = owner.userData
       if (!tim) {
         rattan.position.set(0, 0.78, 0.6)
         arms.forEach((arm, i) => arm.rotation.set(-1.1, 0, (i ? 1 : -1) * -0.1))
+        if (mata) {
+          // Dari mata sendiri bolanya diangkat ke depan pandangan, dipegang kedua tangan.
+          rattan.position.set(0, 1.12, 1.15)
+          for (const i of [0, 1]) raih(owner, (i ? 1 : -1) * 0.38, 1.1, 0.95, 1, i)
+        }
         return
       }
       tim.telat -= dt
@@ -138,7 +145,7 @@ export function createBola(scene, { colliders, fx, reduced, sound, onTimang, had
       const p = rattan.position
       if (at) {
         const d = Math.hypot(at.x - p.x, at.z - p.z)
-        near = d < 2.4 && p.y < 1 && Math.hypot(roll.x, roll.z) < 2.5
+        near = capai(p) < 2.4 && p.y < 1 && Math.hypot(roll.x, roll.z) < 2.5
         if (d < BALL + 0.6 && p.y < 1.6 && lepas < 0) {
           const push = Math.max(4.5, pace * 1.55)
           roll.x = ((p.x - at.x) / (d || 1)) * push

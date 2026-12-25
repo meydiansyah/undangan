@@ -291,7 +291,7 @@ export function tempatSampah() {
 
 // Makanan di tangan, di tanah, dan yang sedang melayang ke tempat sampah.
 // onHold dipanggil tiap isi tangan berubah, onLaid saat ada makanan di dekat kaki.
-export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLaid, hadap }) {
+export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLaid, hadap, capai }) {
   let held = null // { id, left, item }
   let owner = null
   let bite = 0 // sisa waktu menyuap
@@ -374,6 +374,7 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
       tell()
     },
     holding: () => !!held,
+    sasaran: () => (close ? { p: close.item, y: 0.95 } : null),
     hide() {
       if (held) held.item.visible = false
     },
@@ -417,7 +418,7 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
       }
       let best = null
       for (const l of laid) {
-        const d = Math.hypot(l.item.position.x - owner.position.x, l.item.position.z - owner.position.z)
+        const d = capai(l.item.position)
         if (d < 1.9 && (!best || d < best.d)) best = { l, d }
       }
       if ((best?.l ?? null) !== close) {

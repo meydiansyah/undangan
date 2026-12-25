@@ -12,9 +12,21 @@ const ucapan = (server) => {
   })
 }
 
+// Dunia 3D diunduh bersama halamannya, tidak menunggu naskah utama selesai dibaca.
+const duniaLebihAwal = {
+  name: 'dunia-lebih-awal',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { path, bundle }) {
+      const dunia = path.includes('/game/') && Object.values(bundle ?? {}).find((f) => f.name === 'world')
+      return dunia ? [{ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${dunia.fileName}` }, injectTo: 'head' }] : []
+    },
+  },
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [svelte(), { name: 'ucapan', configureServer: ucapan, configurePreviewServer: ucapan }],
+  plugins: [svelte(), duniaLebihAwal, { name: 'ucapan', configureServer: ucapan, configurePreviewServer: ucapan }],
   // Chunk scene (three.js, ~650 kB) dimuat lazy setelah halaman tampil; tidak bisa dikecilkan lagi.
   build: {
     chunkSizeWarningLimit: 750,

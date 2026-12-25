@@ -24,7 +24,7 @@ function model() {
 }
 
 // bayang(): bayangan benda diam digambar ulang, dipanggil saat payung berpindah.
-export function createPayung(scene, { colliders, fx, reduced, sound, bayang }) {
+export function createPayung(scene, { colliders, fx, reduced, sound, bayang, capai }) {
   const list = PAYUNG.map(([x, z]) => {
     const c = { ...model(), rumah: { x, z }, solid: { x, z, r: 0.2 }, putar: 0, buka: 1, kembang: true }
     c.p.position.set(x, 0, z)
@@ -62,6 +62,7 @@ export function createPayung(scene, { colliders, fx, reduced, sound, bayang }) {
     list,
     state: () => (held ? 'pegang' : near ? 'dekat' : null),
     holding: () => held?.p,
+    sasaran: () => (held ? null : near?.p),
     // Payung yang terkembang menahan jatuhnya lompatan.
     melayang: () => !!held && held.kembang,
     carry(player) {
@@ -101,7 +102,7 @@ export function createPayung(scene, { colliders, fx, reduced, sound, bayang }) {
       near = null
       let best = 2.3
       for (const c of list) {
-        const d = player && c !== held ? Math.hypot(player.x - c.p.position.x, player.z - c.p.position.z) : 99
+        const d = player && c !== held ? capai(c.p.position) : 99
         if (d < best) {
           best = d
           near = c

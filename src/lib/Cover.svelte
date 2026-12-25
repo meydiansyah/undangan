@@ -58,16 +58,9 @@
       {/if}
       <!-- _top: di desktop halaman ini berada dalam bingkai HP. ?kpd= ikut terbawa, dan masuk=1 melewati layar pilih karakter. -->
       <a class="game" href="/game/{location.search ? `${location.search}&` : '?'}masuk=1" target="_top">
-        <!-- Wajah Uda, karakter di versi game. -->
-        <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
-          <circle cx="20" cy="23" r="13.5" fill="#f3b98f" />
-          <path d="M5.5 19C6 11 12 8 18 7.5L24 1l3.5 8C32 11 34.5 14 34.5 19 25 15.5 15 15.5 5.5 19Z" fill="#b3262b" />
-          <path d="M5.5 19C15 15.5 25 15.5 34.5 19" fill="none" stroke="#f2bb45" stroke-width="2.2" stroke-linecap="round" />
-          <ellipse cx="15" cy="25" rx="1.9" ry="2.6" fill="#2b1a14" />
-          <ellipse cx="25" cy="25" rx="1.9" ry="2.6" fill="#2b1a14" />
-          <path d="M17 30.5q3 2.4 6 0" fill="none" stroke="#8c1f1f" stroke-width="1.5" stroke-linecap="round" />
-        </svg>
-        Versi game
+        <!-- Mempelai dari dalam game, supaya terlihat apa yang dibuka tombol ini. -->
+        <img src="/img/versi-game.webp" alt="" width="44" height="46" />
+        <span>Masuk ke <br />dunia undangan</span>
       </a>
     </div>
 
@@ -106,35 +99,40 @@
   .plate {
     margin-block: auto;
   }
-  /* Bergaya tombol di dalam game: membulat dan tebal, berbeda dari tombol undangan.
-     Ramping, supaya tidak menyentuh hiasan bunga di sudut kanan bawah. */
+  /* Pilihan kedua: hanya bergaris tepi. Lebih ramping dari tombol utama, supaya tidak menyentuh bunga di sudut kanan bawah. */
   .game {
-    display: inline-flex;
+    display: flex;
+    justify-self: center;
     align-items: center;
-    gap: 0.4rem;
-    min-height: 46px;
-    margin-bottom: 4px;
-    padding: 0 0.9rem 0 0.25rem;
-    border: 2px solid var(--gold);
-    border-radius: 999px;
-    background: #fff3d9;
-    color: #5a1216;
-    box-shadow: 0 4px 0 #8a5a1e;
-    font-weight: 600;
+    min-height: 48px;
+    border: 1px solid var(--gold);
+    border-radius: 2px;
+    color: var(--gold);
+    font-weight: 500;
     text-decoration: none;
-    transition: translate 0.12s, box-shadow 0.12s;
+    transition: background-color 0.25s, color 0.25s;
+  }
+  .game img {
+    width: 44px;
+    height: 46px;
+    object-fit: cover;
+    border-right: 1px solid var(--gold);
+  }
+  .game span {
+    padding-inline: 0.5rem;
+    font-size: 0.87rem;
+    line-height: 1.2;
+    white-space: nowrap;
   }
   .game:hover {
-    background: #ffe3a6;
-  }
-  .game:active {
-    translate: 0 3px;
-    box-shadow: 0 1px 0 #8a5a1e;
+    background: var(--gold);
+    color: var(--ink);
   }
   .cta {
     display: grid;
+    grid-template-columns: max-content;
     gap: 0.7rem;
-    justify-items: center;
+    justify-content: center;
     width: 100%;
   }
   /* Di layar pendek tombol menempel di bawah layar, tanpa harus menggeser dulu.

@@ -27,7 +27,7 @@ export function mesh(geo, color, x = 0, y = 0, z = 0) {
 }
 // Rincian mengikuti ukuran benda: butir kecil cukup beberapa sisi.
 let detail = 1
-const sides = (r, most) => Math.max(6, Math.round(Math.min(most, 8 + 24 * Math.sqrt(r)) * detail))
+const sides = (r, most) => (r < 0.05 ? (detail < 1 ? 6 : 8) : Math.max(6, Math.round(Math.min(most, 8 + 24 * Math.sqrt(r)) * detail)))
 // Untuk tokoh pendukung: lebih sederhana dan tanpa garis tepi.
 export function coarse(build) {
   detail = 0.62
@@ -107,9 +107,11 @@ export function textTexture(w, h, draw) {
   return t
 }
 let siap = false
-export async function rewrite() {
+// Dengan `arab`, hanya papan yang memuat tulisan Arab.
+export async function rewrite(arab) {
   siap = true
   for (const draw of written) {
+    if (arab && !draw.arab?.()) continue
     draw()
     await new Promise((next) => setTimeout(next, 30))
   }

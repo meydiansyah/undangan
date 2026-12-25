@@ -84,10 +84,11 @@ export function setTune(id) {
 /* ---------- denting ---------- */
 
 // Harus dipanggil dari ketukan pengguna, kalau tidak browser menolak berbunyi.
-export function wakeSound() {
+// Dengan false: disiapkan saja, supaya tombol Mulai langsung menanggapi. Bunyinya baru boleh menyala setelah ada ketukan.
+export function wakeSound(on = true) {
   try {
     ctx ??= new AudioContext()
-    ctx.resume()
+    if (on) ctx.resume()
   } catch {
     // Tanpa Web Audio, permainan tetap jalan tanpa denting.
   }

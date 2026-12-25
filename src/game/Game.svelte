@@ -103,6 +103,7 @@
             suara: (...bunyi) => music !== 'paused' && ayam(...bunyi), // ikut diam saat musiknya dijeda
           })
           gerbang.tahap(6, 'Menyalakan obor')
+          wakeSound(false)
           await made.ready
           if (!alive) return made.dispose()
           made.setAdat(adat)
@@ -669,6 +670,8 @@
     : !bawa && reach.payung === 'dekat' ? 'Ambil payung'
     : { foto: 'Salami mempelai', musik: 'Main musik', tari: 'Menari', pulang: 'Pulang' }[spot],
   )
+  // Jalan pintas ke tempat yang belum dibuka, setelah tamu membuka tempat pertamanya. Berjalan sendiri tetap bisa.
+  const lanjut = $derived(next && visited.length > 0 && !(near && !visited.includes(near.id)) && !bawa && !reach.menari)
   const ambil = (benda) => () => {
     free()
     world[benda].take()
@@ -1017,7 +1020,7 @@
       <button class="go" type="button" onclick={() => (pads = false)}>Selesai bermain</button>
     </div>
   {:else}
-  <div class="acts" class:full={bawa}>
+  <div class="acts" class:full={bawa} class:naik={lanjut && near}>
     {#if label}<button class="deed" type="button" onclick={deed}>{label}</button>{/if}
     {#if bawa}
       <p>{bawa.nama}</p>
@@ -1042,6 +1045,7 @@
   </div>
 
   <div class="prompt" aria-live="polite">
+    {#if lanjut}<button class="go lanjut" class:dua={near} type="button" onclick={() => goTo(next.id)}>Ke {next.name}</button>{/if}
     {#if near}
       <button class="go" type="button" onclick={() => read(near.id)}>Buka {near.name}</button>
     {:else if visited.length === 0}
@@ -1584,7 +1588,7 @@
   }
   .toast {
     position: fixed;
-    top: calc(max(0.8rem, env(safe-area-inset-top)) + 11.4rem); /* di bawah papan hitung mundur */
+    top: calc(max(0.8rem, env(safe-area-inset-top)) + 7rem);
     left: 50%;
     width: max-content;
     max-width: calc(100% - 2rem);
@@ -1600,8 +1604,9 @@
   }
   @media (max-height: 480px) and (min-width: 560px) {
     .toast {
-      top: calc(max(0.8rem, env(safe-area-inset-top)) + 7.4rem);
-      max-width: calc(100% - 20rem);
+      top: max(0.8rem, env(safe-area-inset-top));
+      left: calc(50% + 4.6rem);
+      max-width: calc(100% - 24.5rem);
     }
   }
   .toast.show {
@@ -1622,6 +1627,18 @@
     }
   }
   /* Tangan penuh: pilihan untuk makanan yang dibawa. */
+  .acts.naik {
+    translate: 0 -3.9rem;
+  }
+  /* Layar pendek: dua tombol bertumpuk tidak muat, jadi hanya yang di tempat ini. */
+  @media (max-height: 430px) {
+    .acts.naik {
+      translate: none;
+    }
+    .prompt .dua {
+      display: none;
+    }
+  }
   .acts.full {
     gap: 0.4rem 0.5rem;
   }
@@ -1868,8 +1885,14 @@
     left: calc(112px + 1.8rem);
     bottom: max(2.3rem, env(safe-area-inset-bottom));
     display: flex;
-    justify-content: flex-end;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.6rem;
     pointer-events: none;
+  }
+  .prompt .lanjut {
+    background: #fff3d9;
+    color: #43120f;
   }
   .prompt > * {
     pointer-events: auto;

@@ -184,8 +184,11 @@ function blush(warna) {
 }
 
 // Lengkung tipis untuk alis, mulut, dan kumis.
-const curve = (points, r, material) =>
-  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), 8, r, 5), material)
+const curve = (points, r, material) => {
+  const garis = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
+  garis.arcLengthDivisions = 32 // lengkungnya pendek; bawaannya 200
+  return mesh(new THREE.TubeGeometry(garis, 8, r, 5), material)
+}
 
 // Titik di permukaan kepala (jari-jari R) pada posisi x, y.
 const R = 0.56
@@ -247,7 +250,7 @@ function leafShape(len, w) {
 // Bunga pipih berkelopak.
 export function flowerShape(petals, r) {
   const s = new THREE.Shape()
-  const n = petals * 6
+  const n = petals * (r < 0.1 ? 4 : 6)
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * Math.PI * 2
     const d = r * (0.58 + 0.42 * Math.abs(Math.cos((a * petals) / 2)))
@@ -546,39 +549,50 @@ function face(spec) {
   const turun = spec.kumisnya === 'tipis' || spec.kumisnya === 'tebal' ? 0.035 : 0
   const titik = (x, y, angkat) => onFace(x, y - turun, angkat)
   const bibir = spec.bibir ? mat(spec.bibir) : LIP
-  const datar = (gambar, color, y, angkat) => {
+  // Dua mulut bergantian: yang biasa, dan yang terbuka saat berbicara atau tertawa. Titik nolnya di bibir atas, jadi membukanya ke bawah.
+  const [mulut, buka] = [new THREE.Group(), new THREE.Group()]
+  for (const o of [mulut, buka]) o.position.set(...titik(0, -0.21, 0))
+  g.add(mulut, buka)
+  const pasang = (ke, m) => {
+    m.position.sub(ke.position)
+    ke.add(m)
+  }
+  const datar = (ke, gambar, color, y, angkat) => {
     const s = new THREE.Shape()
     gambar(s)
     const m = new THREE.Mesh(new THREE.ShapeGeometry(s, 8), color)
     m.position.set(...titik(0, y, angkat))
     m.rotation.x = 0.42
-    g.add(m)
+    pasang(ke, m)
   }
-  if (spec.mulut ? spec.mulut === 'lebar' : spec.bibir) {
-    // Senyum lebar yang memperlihatkan gigi.
-    datar((s) => {
-      s.moveTo(-0.135, 0.03)
-      s.quadraticCurveTo(0, -0.012, 0.135, 0.03)
-      s.quadraticCurveTo(0, -0.15, -0.135, 0.03)
-    }, GLINT, -0.24, 0.022)
-    g.add(curve([titik(-0.14, -0.21, 0.014), titik(0, -0.253, 0.02), titik(0.14, -0.21, 0.014)], 0.01, bibir))
-    g.add(curve([titik(-0.14, -0.21, 0.014), titik(-0.08, -0.29, 0.02), titik(0, -0.318, 0.022), titik(0.08, -0.29, 0.02), titik(0.14, -0.21, 0.014)], 0.013, bibir))
-  } else if (spec.mulut === 'tertawa') {
-    datar((s) => {
+  const terbuka = (ke) => {
+    datar(ke, (s) => {
       s.moveTo(-0.115, 0.03)
       s.quadraticCurveTo(0, 0.012, 0.115, 0.03)
       s.bezierCurveTo(0.1, -0.12, -0.1, -0.12, -0.115, 0.03)
     }, mat('#5a1216'), -0.24, 0.02)
-    datar((s) => s.absellipse(0, -0.052, 0.05, 0.024, 0, Math.PI * 2), mat('#e0707a'), -0.24, 0.026)
-    datar((s) => {
+    datar(ke, (s) => s.absellipse(0, -0.052, 0.05, 0.024, 0, Math.PI * 2), mat('#e0707a'), -0.24, 0.026)
+    datar(ke, (s) => {
       s.moveTo(-0.098, 0.022)
       s.quadraticCurveTo(0, 0.008, 0.098, 0.022)
       s.quadraticCurveTo(0, -0.022, -0.098, 0.022)
     }, GLINT, -0.24, 0.026)
-    g.add(curve([titik(-0.12, -0.208, 0.014), titik(0, -0.226, 0.018), titik(0.12, -0.208, 0.014)], 0.011, bibir))
-  } else {
+    pasang(ke, curve([titik(-0.12, -0.208, 0.014), titik(0, -0.226, 0.018), titik(0.12, -0.208, 0.014)], 0.011, bibir))
+  }
+  terbuka(buka)
+  if (spec.mulut ? spec.mulut === 'lebar' : spec.bibir) {
+    // Senyum lebar yang memperlihatkan gigi.
+    datar(mulut, (s) => {
+      s.moveTo(-0.135, 0.03)
+      s.quadraticCurveTo(0, -0.012, 0.135, 0.03)
+      s.quadraticCurveTo(0, -0.15, -0.135, 0.03)
+    }, GLINT, -0.24, 0.022)
+    pasang(mulut, curve([titik(-0.14, -0.21, 0.014), titik(0, -0.253, 0.02), titik(0.14, -0.21, 0.014)], 0.01, bibir))
+    pasang(mulut, curve([titik(-0.14, -0.21, 0.014), titik(-0.08, -0.29, 0.02), titik(0, -0.318, 0.022), titik(0.08, -0.29, 0.02), titik(0.14, -0.21, 0.014)], 0.013, bibir))
+  } else if (spec.mulut === 'tertawa') terbuka(mulut)
+  else {
     const garis = { kalem: [[-0.06, -0.24], [0, -0.25], [0.06, -0.24]], cool: [[-0.08, -0.25], [0.01, -0.262], [0.11, -0.2]] }[spec.mulut] ?? [[-0.1, -0.21], [0, -0.265], [0.1, -0.21]]
-    g.add(curve(garis.map(([x, y], i) => titik(x, y, i === 1 ? 0.014 : 0.012)), 0.019, bibir))
+    pasang(mulut, curve(garis.map(([x, y], i) => titik(x, y, i === 1 ? 0.014 : 0.012)), 0.019, bibir))
   }
   if (spec.kumis) g.add(...kumis(curve, onFace))
   if (spec.kumisnya === 'tipis') for (const s of [-1, 1]) g.add(curve([onFace(0.018 * s, -0.168, 0.01), onFace(0.07 * s, -0.172, 0.011), onFace(0.125 * s, -0.198, 0.008)], 0.012, mat(HAIR)))
@@ -602,7 +616,7 @@ function face(spec) {
     }
     g.add(curve([onFace(-0.07, -0.01, 0.045), onFace(0, 0.012, 0.055), onFace(0.07, -0.01, 0.045)], 0.014, EYE))
   }
-  return { g, eyes }
+  return { g, eyes, mulut, buka }
 }
 
 // Perhiasan mempelai: butir-butir yang mengikuti lengkung dada.
@@ -688,6 +702,19 @@ export function menoleh(person, ke, dt, jangkau = 5, batas = 1.1) {
   const { rotation } = u.head
   rotation.y += (u.toleh - rotation.y) * u.tatap
   rotation.x += (u.tunduk - rotation.x) * u.tatap
+}
+
+// Mulut terbuka selebar k: 0 kembali ke mulutnya yang biasa, 1 terbuka penuh.
+export function berucap(person, k) {
+  const { mulut, buka } = person.userData
+  if (k === person.userData.ucap) return
+  person.userData.ucap = k
+  const terbuka = k > 0.05
+  mulut.scale.setScalar(terbuka ? 0.0001 : 1)
+  buka.scale.setScalar(0.0001)
+  if (terbuka) buka.scale.set(0.72 + 0.28 * k, 0.15 + 0.95 * k, 1)
+  mulut.updateMatrix()
+  buka.updateMatrix()
 }
 
 // Menari pada fase w. Dipanggil setelah walk(). k = 0 diam, 1 menari penuh; sisi -1 = gerak cermin.
@@ -815,7 +842,7 @@ const RAUT = {
     p.y *= 1 + 0.07 * d
   },
 }
-function rautkan(badan, eyes, muka) {
+function rautkan(badan, eyes, mulut, muka) {
   const ubah = RAUT[muka]
   if (!ubah) return
   const p = new THREE.Vector3()
@@ -824,9 +851,12 @@ function rautkan(badan, eyes, muka) {
   for (const { geometry } of badan.children) {
     const { position, skinIndex } = geometry.attributes
     for (let i = 0; i < position.count; i++) {
-      if (skinIndex.getX(i) !== 1) continue // 1 = kepala, menurut urutan tulangnya
-      p.fromBufferAttribute(position, i)
+      const tulang = skinIndex.getX(i) // menurut urutannya: 1 = kepala, 6 dan 7 = mulut
+      const { x = 0, y = 0, z = 0 } = mulut[tulang - 6]?.position ?? {}
+      if (tulang !== 1 && !mulut[tulang - 6]) continue
+      p.fromBufferAttribute(position, i).add({ x, y, z })
       geser()
+      p.sub({ x, y, z })
       position.setXYZ(i, p.x, p.y, p.z)
     }
   }
@@ -995,7 +1025,7 @@ export function makePerson(spec) {
   const head = new THREE.Group()
   head.position.y = 1.76
   const skull = outlined(ball(R, kulit, 0, 0, 0))
-  const { g: features, eyes } = face(spec)
+  const { g: features, eyes, mulut, buka } = face(spec)
   head.add(skull, features, hat(spec.hat, spec))
   if (spec.telinga ?? !spec.girl) for (const s of [-1, 1]) {
     head.add(outlined(ball(0.11, kulit, 0.55 * s, -0.05, 0)))
@@ -1005,9 +1035,9 @@ export function makePerson(spec) {
 
   // Seluruh badan digabung per bahan. Wajah pendukung tidak perlu berkedip.
   root.traverse((o) => (o.castShadow = false)) // bayangan sungguhan hanya untuk benda diam
-  const tulang = [rig, head, ...legs, ...arms, ...(spec.lite ? [] : eyes)]
+  const tulang = [rig, head, ...legs, ...arms, mulut, buka, ...(spec.lite ? [] : eyes)]
   const badan = merge(rig, tulang, [1.5, 2.6])
-  rautkan(badan, eyes, spec.muka)
+  rautkan(badan, eyes, [mulut, buka], spec.muka)
   const lama = []
   rig.traverse((o) => o.isMesh && lama.push(o))
   lama.forEach((o) => o.removeFromParent())
@@ -1017,7 +1047,9 @@ export function makePerson(spec) {
   blob.position.y = 0.05
   root.add(blob)
   bulat.push(blob)
-  Object.assign(root.userData, { rig, head, legs, arms, blob, kulit, tinggi, lean: 0, lift: 0, squash: 0 })
+  Object.assign(root.userData, { rig, head, legs, arms, mulut, buka, blob, kulit, tinggi, pendiam: spec.mulut === 'cool' || spec.mulut === 'kalem', lean: 0, lift: 0, squash: 0 })
+  mulut.matrixAutoUpdate = buka.matrixAutoUpdate = false // hanya dihitung saat mulutnya berubah
+  berucap(root, 0)
   root.userData.greet = spec.salam ? 1 : 0 // 1 = salam, kedua tangan bertemu di depan dada
 
   // phase bertambah saat berjalan; amount 0 = diam.
