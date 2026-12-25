@@ -111,12 +111,15 @@ const woven = once(() => {
 })
 
 // Balok yang sisi atasnya lebih lebar, seperti dinding rumah gadang yang condong keluar.
-function flare(w, d, w2, d2, h, material) {
+// lajur: bagian lembar ukiran yang dipakai, supaya ukiran di rumah kecil tidak terjepit.
+function flare(w, d, w2, d2, h, material, lajur = 1) {
   const geo = new THREE.BoxGeometry(w, h, d)
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
     if (pos.getY(i) > 0) pos.setXYZ(i, (pos.getX(i) * w2) / w, h / 2, (pos.getZ(i) * d2) / d)
   }
+  const { uv } = geo.attributes
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * lajur)
   geo.computeVertexNormals()
   return outlined(mesh(geo, material), 0.05)
 }
@@ -253,9 +256,14 @@ export function rangkiang() {
   const g = new THREE.Group()
   for (const x of [-0.65, 0.65]) for (const z of [-0.55, 0.55]) g.add(cyl(0.09, 0.11, 1.3, WOOD, x, 0.65, z, 8))
   g.add(box(1.8, 0.16, 1.6, GOLD, 0, 1.3, 0))
-  const body = flare(1.4, 1.2, 1.9, 1.6, 1.5, mat(RED))
+  const body = flare(1.4, 1.2, 1.9, 1.6, 1.5, carved(), 0.1875)
   body.position.y = 2.1
-  g.add(body, box(0.5, 0.6, 0.1, GOLD, 0, 2.2, 0.72), box(0.36, 0.46, 0.12, 0x2e1712, 0, 2.2, 0.73))
+  g.add(body, box(0.62, 0.72, 0.1, GOLD, 0, 2.12, 0.72), box(0.46, 0.56, 0.12, GREEN, 0, 2.12, 0.73))
+  for (const x of [-0.76, 0.76]) {
+    const post = box(0.1, 1.5, 0.1, 0x2a1714, x, 2.1, 0.7)
+    post.rotation.set(0.13, 0, x * -0.2)
+    g.add(post)
+  }
   const roof = atap(1.45, 1.25, 0.95, 1)
   roof.position.y = 2.85
   g.add(roof, ball(0.1, GOLD, 0, 2.7, 0.95))

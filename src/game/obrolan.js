@@ -12,7 +12,12 @@ const UCAPAN = {
   ],
   penari: ['Ayo ikut menari!', 'Hafal gerakannya?', 'Ikuti ketukannya, ya!', 'Putar sekali lagi?', 'Tangannya yang lentur!', 'Latihannya tiga minggu, lho!'],
   pemusik: ['Mau coba main?', 'Suka iramanya?', 'Dengarkan saling isinya!', 'Mau lagu apa lagi?', 'Pukul yang tengah, ya!'],
+  baca: ['Oh, begitu ceritanya!', 'Sudah kucatat tanggalnya.', 'Manis sekali kisahnya.', 'Fotonya bagus-bagus!', 'Aamiin, semoga berkah.', 'Tulisannya rapi, ya.'],
+  makan: ['Enak sekali!', 'Bumbunya meresap!', 'Tambah lagi, ah.', 'Kamu harus coba ini!', 'Resepnya siapa, ya?', 'Pas sekali rasanya.'],
+  gendang: ['Dung, tak, dung!', 'Iramanya pas, kan?', 'Seru juga, ya!', 'Dengar pukulanku!'],
+  ikutTari: ['Ayo, menari bersama!', 'Aku hafal gerakannya!', 'Lagunya enak!', 'Jangan malu-malu!'],
   bola: ['Oper ke sini!', 'Tangkap!', 'Bagus!', 'Tinggi sekali!', 'Sekali lagi!', 'Awas bolanya!'],
+  jabat: ['Senang berkenalan!', 'Hangat sekali salamannya!', 'Sehat selalu, ya!', 'Terima kasih sudah menyapa!', 'Semoga betah di sini!', 'Sampai jumpa di resepsi!'],
   mempelai: ['Terima kasih sudah datang!', 'Mohon doanya, ya!', 'Mau foto bersama?', 'Senang sekali kamu datang!'],
 }
 

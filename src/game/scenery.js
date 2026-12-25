@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { mat, mesh, ball, cyl, cone, canvasTexture, merge, flexible, windy, wind, gust } from './toon.js'
 import { horizon, palm, tree, flat, tiled, basic, doubled, rand, between } from './horizon.js'
-import { ROADS, ROAD, PLAZA, MARAWA, TORCHES, PAYUNG, TREES } from './tata.js'
+import { ROADS, ROAD, PLAZA, MARAWA, TORCHES, TREES } from './tata.js'
 
 const GOLD = 0xf2bb45
 const RED = 0xb3262b
@@ -50,18 +50,6 @@ function penjor() {
   }
   const tip = pole.getPoint(1)
   g.add(ball(0.17, GOLD, tip.x, tip.y - 0.1, 0), ball(0.12, 0xe8566f, tip.x, tip.y - 0.38, 0))
-  return g
-}
-
-// Payung hias bertingkat.
-function payung(color) {
-  const g = new THREE.Group()
-  g.add(cyl(0.06, 0.07, 3.4, 0xc9974f, 0, 1.7, 0, 8))
-  g.add(cone(1.25, 0.6, color, 0, 3.2, 0, 16), cone(0.75, 0.45, GOLD, 0, 3.6, 0, 16), ball(0.12, color, 0, 3.92, 0))
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2
-    g.add(flexible(mesh(new THREE.SphereGeometry(0.07, 6, 4), i % 2 ? GOLD : IVORY, Math.cos(a) * 1.22, 2.84, Math.sin(a) * 1.22), () => 0.1))
-  }
   return g
 }
 
@@ -286,10 +274,6 @@ export function scenery(scene, colliders, places, { reduced, variants }) {
   for (const [x, z, flowering] of TREES) {
     add(tree(flowering), x, z, rand() * 6)
     colliders.push({ x, z, r: 0.45 })
-  }
-  for (const [x, z] of PAYUNG) {
-    add(payung(RED), x, z)
-    colliders.push({ x, z, r: 0.2 })
   }
   // Kain dan janurnya selalu mengarah ke jalan utama.
   for (const [x, z] of MARAWA) {

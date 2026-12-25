@@ -1,6 +1,7 @@
 // Bunyi permainan: denting kecil buatan sendiri, dan musik adat dari YouTube.
 import { loadApi } from '../lib/music.js'
-import { volume } from './tata.js'
+import { volume, dengar } from './tata.js'
+import rekamanAyam from './ayam.wav'
 
 export const LAGU = {
   minang: { id: 'ZmtZ0WmVwiM', judul: 'Musik Instrumen Talempong Minangkabau', oleh: 'Gastarana Group' },
@@ -106,4 +107,38 @@ export function ting(step, volume = 0.13) {
     osc.start()
     osc.stop(ctx.currentTime + length)
   }
+}
+
+/* ---------- ayam ---------- */
+
+// Rekaman ayam sungguhan oleh alys (domain publik, Wikimedia Commons), dipotong dan disambung menjadi satu berkas.
+// Tiap potongan: [mulai, lama] dalam detik.
+const AYAM = {
+  petok: [[0, 0.78], [0.83, 0.92], [1.8, 0.81], [2.66, 1.36]],
+  kaget: [[4.07, 1.24]],
+  kokok: [[5.36, 2.16]],
+}
+let rekaman // baru diunduh saat ayam pertama kali bersuara, jadi tidak memperlambat pembukaan
+// jarak menentukan kerasnya, sisi (kiri negatif) menentukan arahnya.
+export function ayam(jenis, jarak, sisi) {
+  const keras = dengar(jenis === 'kokok' ? jarak * 0.6 : jarak) * (jenis === 'petok' ? 0.75 : 0.45)
+  if (ctx?.state !== 'running' || keras < 0.01) return
+  const siap = !!rekaman?.duration
+  rekaman ??= fetch(rekamanAyam)
+    .then((r) => r.arrayBuffer())
+    .then((b) => ctx.decodeAudioData(b))
+    .then((b) => (rekaman = b))
+    .catch(() => {}) // jaringan putus: ayamnya diam saja
+  if (!siap) return
+  const potongan = AYAM[jenis]
+  const [mulai, lama] = potongan[Math.floor(Math.random() * potongan.length)]
+  const arah = ctx.createStereoPanner()
+  arah.pan.value = Math.max(-0.8, Math.min(0.8, sisi / 10))
+  const amp = ctx.createGain()
+  amp.gain.value = keras
+  const suara = ctx.createBufferSource()
+  suara.buffer = rekaman
+  suara.playbackRate.value = 0.94 + Math.random() * 0.12 // tiap ayam sedikit berbeda
+  suara.connect(amp).connect(arah).connect(ctx.destination)
+  suara.start(0, mulai, lama)
 }

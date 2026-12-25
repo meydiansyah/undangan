@@ -1,8 +1,9 @@
 // Meja prasmanan dan makanan yang bisa dibawa: diambil, dimakan, ditaruh, disimpan, dibuang.
 import * as THREE from 'three'
 import { mesh, ball, box, cyl, cone, capsule, lathe, hoop, outlined, textTexture, merge } from './toon.js'
-import { songket, batik } from './people.js'
-import { HIDANGAN, SUAPAN } from './tata.js'
+import { songket, batik, raih } from './people.js'
+import { HIDANGAN, SUAPAN, hidangan } from './tata.js'
+import { halus } from './tari.js'
 import { step } from './move.js'
 
 const GOLD = 0xf2bb45
@@ -10,73 +11,208 @@ const RED = 0xb3262b
 const IVORY = 0xfff3d9
 const LEAF = 0x4f9e52
 
+const campur = (a, b, k) => a + (b - a) * k
 const tilt = (m, x, y, z) => (m.rotation.set(x, y, z), m)
 const flat = (m, y) => (m.scale.set(1, y, 1), m)
 // n benda berjajar melingkar.
 const ring = (n, r, make) => Array.from({ length: n }, (_, i) => make(Math.cos((i / n) * 6.283) * r, Math.sin((i / n) * 6.283) * r, i))
-const glass = (bottom, top) => [cyl(0.13, 0.11, 0.16, bottom, 0, 0.12, 0, 14), cyl(0.155, 0.13, 0.2, top, 0, 0.3, 0, 14)]
+// Minuman digambar sebagai cairannya saja. Gelasnya bening dan dipasang di sepiring().
+const cair = (m) => ((m.userData.sifat = 'cair'), m)
+const apung = (m) => ((m.userData.sifat = 'apung'), m)
+const glass = (bottom, top) => [cair(cyl(0.13, 0.11, 0.16, bottom, 0, 0.12, 0, 14)), cair(cyl(0.155, 0.13, 0.2, top, 0, 0.3, 0, 14))]
+
+// Suapan ke-n mengambil benda-benda ini, utuh. Yang tidak ditandai tersisa di piring: tusuk sate, tulang, daun, kuah.
+const suap = (n, ...list) => (list.forEach((m) => (m.userData.suap = n)), list)
+// Nasi: gundukan yang makin landai tiap kali disendok. lancip 1 = tumpeng, 0 = bulat.
+const LANDAI = (u) => (1 - u * u) ** 0.6
+const nasi = (color, r, h, x, z, lancip) => {
+  const m = lathe(Array.from({ length: 11 }, (_, i) => [Math.max(0.001, r * (1 - i / 10)), h * campur(LANDAI(1 - i / 10), i / 10, lancip)]), color)
+  m.position.set(x, 0.04, z)
+  m.userData = { sifat: 'gunduk', r, h, x, z, lancip }
+  return m
+}
 
 // Isi piring. Jari-jari piringnya 0.34, dan makanannya mulai di tinggi 0.04.
 const ISI = {
   rendang: () => [
-    ...ring(5, 0.14, (x, z, i) => flat(ball(0.1, i % 2 ? 0x6e3a20 : 0x54291a, x, 0.1, z), 0.8)),
-    ball(0.11, 0x6e3a20, 0, 0.19, 0),
-    tilt(capsule(0.02, 0.16, 0xd62f22, 0.05, 0.3, 0.03), 1.4, 0.6, 0),
-    tilt(flat(ball(0.07, LEAF, -0.08, 0.27, 0.06), 0.25), 0.3, 0, 0.3),
+    ...ring(5, 0.14, (x, z, i) => suap([1, 2, 3, 3, 2][i], flat(ball(0.1, i % 2 ? 0x6e3a20 : 0x54291a, x, 0.1, z), 0.8))).flat(),
+    ...suap(1, ball(0.11, 0x6e3a20, 0, 0.19, 0), tilt(capsule(0.02, 0.16, 0xd62f22, 0.05, 0.3, 0.03), 1.4, 0.6, 0), tilt(flat(ball(0.07, LEAF, -0.08, 0.27, 0.06), 0.25), 0.3, 0, 0.3)),
   ],
-  teh: () => [...glass(0x9a4d1f, 0xd9964a), flat(ball(0.15, 0xfff0cf, 0, 0.4, 0), 0.5), tilt(cyl(0.08, 0.08, 0.025, 0x9bd066, 0.15, 0.42, 0.03, 14), 1.5, 0, 0.3)],
-  dendeng: () => [
-    ...[[-0.08, 0.08, 0.05], [0.1, 0.1, -0.06], [0, 0.16, 0.03]].map(([x, y, z], i) => tilt(box(0.3, 0.05, 0.2, i % 2 ? 0x6a3020 : 0x54241a, x, y, z), 0.1, i * 0.9, 0.08)),
-    ...ring(9, 0.15, (x, z, i) => ball(0.036, i % 3 ? 0xd62f22 : 0xf0492f, x * (0.5 + (i % 3) * 0.3), 0.2 - (i % 3) * 0.02, z * 0.8)),
-  ],
+  teh: () => [...glass(0x9a4d1f, 0xd9964a), apung(flat(ball(0.145, 0xfff0cf, 0, 0.4, 0), 0.5)), tilt(cyl(0.08, 0.08, 0.025, 0x9bd066, 0.17, 0.46, 0.03, 14), 1.5, 0, 0.3)],
+  // Tiap lembar dendeng diambil bersama cabai di atasnya, dari yang teratas.
+  dendeng: () =>
+    [[0, 0.17, 0.03], [0.1, 0.115, -0.06], [-0.08, 0.065, 0.05]].flatMap(([x, y, z], i) =>
+      suap(i + 1, tilt(box(0.3, 0.05, 0.2, i % 2 ? 0x54241a : 0x6a3020, x, y, z), 0.1, i * 0.9, 0.08), ...ring(4, 0.075, (dx, dz, k) => ball(0.034, k % 2 ? 0xd62f22 : 0xf0492f, x + dx, y + 0.035, z + dz * 0.8))),
+    ),
   sate: () => [
     cyl(0.25, 0.25, 0.03, 0xe0982e, 0, 0.07, 0, 20),
-    ...[-0.11, 0, 0.11].flatMap((z) => [tilt(capsule(0.012, 0.5, 0xe8c98a, 0.05, 0.13, z), 0, 0, 1.57), ...[-0.13, -0.03, 0.07].map((x) => ball(0.056, 0x8a4a24, x, 0.13, z))]),
+    ...[0.11, 0, -0.11].flatMap((z, i) => [tilt(capsule(0.012, 0.5, 0xe8c98a, 0.05, 0.13, z), 0, 0, 1.57), ...suap(i + 1, ...[-0.13, -0.03, 0.07].map((x) => ball(0.056, 0x8a4a24, x, 0.13, z)))]),
   ],
   lamang: () => [
-    ...[[-0.17, -0.06], [-0.05, -0.14], [-0.16, 0.12]].flatMap(([x, z]) => [cyl(0.085, 0.085, 0.13, LEAF, x, 0.11, z, 14), cyl(0.068, 0.068, 0.15, 0xfffaf0, x, 0.11, z, 14)]),
-    ...ring(7, 0.08, (x, z, i) => ball(0.052, i % 2 ? 0x3a1430 : 0x5a2048, 0.13 + x, 0.08 + (i % 3) * 0.03, 0.05 + z)),
+    ...[[-0.16, 0.12], [-0.17, -0.06], [-0.05, -0.14]].flatMap(([x, z], i) => suap(i + 1, cyl(0.085, 0.085, 0.13, LEAF, x, 0.11, z, 14), cyl(0.068, 0.068, 0.15, 0xfffaf0, x, 0.11, z, 14))),
+    ...ring(7, 0.08, (x, z, i) => suap(3 - (i % 3), ball(0.052, i % 2 ? 0x3a1430 : 0x5a2048, 0.13 + x, 0.08 + (i % 3) * 0.03, 0.05 + z))).flat(),
   ],
   kuning: () => [
-    cone(0.19, 0.36, 0xf7c531, 0, 0.23, 0, 18),
-    cone(0.06, 0.12, LEAF, 0, 0.38, 0, 12),
-    ...ring(8, 0.23, (x, z, i) => flat(ball(0.05, [0xd62f22, 0x9bd066, 0xfff3d9, 0xb8652a][i % 4], x, 0.08, z), 0.7)),
+    nasi(0xf7c531, 0.19, 0.38, 0, 0, 1),
+    ...suap(1, cone(0.06, 0.12, LEAF, 0, 0.4, 0, 12)),
+    ...[1, 2, 3].flatMap((n) => suap(n, ball(0.055, 0xf7c531, 0, 0.1, 0))), // sesuap nasi, tersembunyi di dalam gundukan
+    ...ring(8, 0.23, (x, z, i) => suap([1, 2, 3, 3, 3, 2, 2, 1][i], flat(ball(0.05, [0xd62f22, 0x9bd066, 0xfff3d9, 0xb8652a][i % 4], x, 0.08, z), 0.7))).flat(),
   ],
-  dawet: () => [...glass(0x8a4a22, 0xfbf0e0), ...ring(5, 0.08, (x, z) => ball(0.042, 0x6fb544, x, 0.41, z)), box(0.09, 0.09, 0.09, 0xe4f4f6, 0.01, 0.44, 0)],
+  dawet: () => [...glass(0x8a4a22, 0xfbf0e0), ...ring(5, 0.08, (x, z) => apung(ball(0.042, 0x6fb544, x, 0.41, z))), apung(box(0.09, 0.09, 0.09, 0xe4f4f6, 0.01, 0.44, 0))],
   gudeg: () => [
-    flat(ball(0.14, 0xfffaf0, -0.12, 0.07, -0.08), 0.8),
-    ...ring(6, 0.08, (x, z, i) => ball(0.065, i % 2 ? 0x8a4b22 : 0x6f3818, 0.11 + x, 0.1 + (i % 2) * 0.04, -0.03 + z)),
-    flat(ball(0.09, 0xc98a55, -0.05, 0.1, 0.15), 0.8),
-    flat(ball(0.045, GOLD, -0.05, 0.165, 0.16), 0.4),
-    ...[0.08, 0.16].map((x) => ball(0.045, 0xe0632a, x, 0.08, 0.16)),
+    nasi(0xfffaf0, 0.145, 0.15, -0.12, -0.08, 0),
+    ...[1, 2, 3].flatMap((n) => suap(n, ball(0.045, 0xfffaf0, -0.12, 0.085, -0.08))),
+    ...ring(6, 0.08, (x, z, i) => suap([2, 1, 1, 2, 3, 3][i], ball(0.065, i % 2 ? 0x8a4b22 : 0x6f3818, 0.11 + x, 0.1 + (i % 2) * 0.04, -0.03 + z))).flat(),
+    ...suap(2, flat(ball(0.09, 0xc98a55, -0.05, 0.1, 0.15), 0.8), flat(ball(0.045, GOLD, -0.05, 0.165, 0.16), 0.4)),
+    ...[0.08, 0.16].flatMap((x, i) => suap(i ? 1 : 3, ball(0.045, 0xe0632a, x, 0.08, 0.16))),
   ],
-  ingkung: () => {
-    const body = ball(0.17, 0xc9822f, 0, 0.17, 0)
-    body.scale.set(1.15, 0.85, 1)
-    return [
-      ...ring(6, 0.22, (x, z) => flat(ball(0.08, LEAF, x, 0.06, z), 0.35)),
-      body,
-      ...[-1, 1].flatMap((s) => [tilt(capsule(0.055, 0.12, 0xb86f24, 0.15, 0.17, 0.1 * s), 0, 0, 1.2), ball(0.032, IVORY, 0.27, 0.21, 0.1 * s), flat(ball(0.07, 0xb86f24, -0.03, 0.2, 0.15 * s), 0.7)]),
-    ]
-  },
-  klepon: () => [...ring(5, 0.14, (x, z) => ball(0.08, 0x6fb544, x, 0.11, z)), ball(0.08, 0x7cc24f, 0, 0.21, 0), ...ring(14, 0.17, (x, z, i) => ball(0.018, 0xffffff, x * (i % 2 ? 1 : 0.55), i % 2 ? 0.18 : 0.25, z * (i % 2 ? 1 : 0.55)))],
+  // Paha kanan, paha kiri, lalu badannya. Tulang dan alas daunnya tersisa.
+  ingkung: () => [
+    ...ring(6, 0.22, (x, z) => flat(ball(0.08, LEAF, x, 0.06, z), 0.35)),
+    ...[1, -1].flatMap((s, i) => [
+      tilt(capsule(0.02, 0.15, IVORY, 0.17, 0.17, 0.1 * s), 0, 0, 1.2),
+      ball(0.032, IVORY, 0.27, 0.21, 0.1 * s),
+      ...suap(i + 1, tilt(capsule(0.06, 0.12, 0xb86f24, 0.15, 0.17, 0.1 * s), 0, 0, 1.2), flat(ball(0.07, 0xb86f24, -0.03, 0.2, 0.15 * s), 0.7)),
+    ]),
+    ...suap(2, flat(ball(0.13, 0xc9822f, 0.06, 0.17, 0), 0.95)),
+    ...suap(3, flat(ball(0.155, 0xc9822f, -0.05, 0.17, 0), 0.9)),
+  ],
+  klepon: () =>
+    [...ring(5, 0.14, (x, z, i) => [x, 0.11, z, [1, 2, 3, 3, 2][i], 0x6fb544]), [0, 0.21, 0, 1, 0x7cc24f]].flatMap(([x, y, z, n, color]) =>
+      suap(n, ball(0.08, color, x, y, z), ...ring(4, 0.045, (dx, dz) => ball(0.017, 0xffffff, x + dx, y + 0.066, z + dz))),
+    ),
 }
 
-const made = new Map()
+const made = new Map() // id: { g, asli, bagian, minum }
+const beling = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide })
 // Sepiring makanan: anak pertama piringnya, anak kedua isinya.
 function dish(id) {
   if (!made.has(id)) {
+    const minum = !!hidangan(id).minum
     const plate = new THREE.Group()
     plate.add(outlined(lathe([[0.001, 0], [0.2, 0], [0.33, 0.06], [0.34, 0.09], [0.2, 0.04], [0.001, 0.04]], IVORY)))
     plate.add(tilt(hoop(0.335, 0.014, GOLD, 0, 0.09, 0), Math.PI / 2, 0, 0))
+    if (minum) plate.add(tilt(hoop(0.172, 0.012, IVORY, 0, 0.48, 0), Math.PI / 2, 0, 0))
+    const parts = ISI[id]()
+    const isi = merge(new THREE.Group().add(...parts))
+    const asli = isi.children[0].geometry.attributes.position.array.slice()
+    // Batas tiap potong di dalam bentuk gabungannya, supaya bisa digerakkan sendiri-sendiri.
+    let n = 0
+    const bagian = parts.map((m) => ({ ...m.userData, awal: n, akhir: (n += m.geometry.attributes.position.count * 3) }))
+    // Titik tengah tiap suapan.
+    const tengah = Array.from({ length: SUAPAN + 1 }, (_, s) => {
+      const milik = parts.filter((m) => m.userData.suap === s)
+      return milik.reduce((a, m) => a.addScaledVector(m.position, 1 / milik.length), new THREE.Vector3())
+    })
     const g = new THREE.Group()
-    g.add(merge(plate), merge(new THREE.Group().add(...ISI[id]())))
+    g.add(merge(plate), isi)
+    if (minum) g.add(mesh(new THREE.CylinderGeometry(0.172, 0.125, 0.45, 18, 1, true), beling, 0, 0.26, 0))
     g.traverse((o) => (o.castShadow = false))
-    made.set(id, g)
+    g.userData.id = id
+    made.set(id, { g, asli, bagian, tengah, minum })
   }
-  return made.get(id).clone()
+  return made.get(id).g.clone()
 }
-const fill = (item, left) => (item.children[1].scale.setScalar(0.4 + (0.6 * left) / SUAPAN), item)
+
+export function sepiring(id) {
+  const item = dish(id)
+  const isi = item.children[1].children[0]
+  isi.geometry = isi.geometry.clone() // isinya akan berubah
+  isi.frustumCulled = false // suapannya keluar dari piring
+  item.scale.setScalar(0.95)
+  return item
+}
+export function singkirkan(item) {
+  item.removeFromParent()
+  item.children[1].children[0].geometry.dispose()
+}
+
+// Isi piring setelah `sudah` suapan, ditambah suapan yang sedang jalan: k = sudah terambil berapa (0-1),
+// tangan = letak tangan yang membawanya (satuan piring), null bila sudah masuk mulut.
+export function susut(item, sudah, k = 0, tangan = null) {
+  const { asli, bagian, tengah } = made.get(item.userData.id)
+  const { position } = item.children[1].children[0].geometry.attributes
+  const p = position.array
+  const habis = Math.min(1, (sudah + k) / SUAPAN)
+  const PUNCAK = 0.4
+  const muka = campur(PUNCAK, 0.05, habis) // permukaan minuman
+  for (const { awal, akhir, sifat, suap: n, ...b } of bagian) {
+    if (n && (n <= sudah || (n === sudah + 1 && k && !tangan))) {
+      p.fill(0, awal, akhir)
+      continue
+    }
+    const dibawa = n === sudah + 1 && k
+    const pusat = tengah[n ?? 0]
+    for (let i = awal; i < akhir; i += 3) {
+      let [x, y, z] = [asli[i], asli[i + 1], asli[i + 2]]
+      if (dibawa) {
+        // Potongannya berkumpul di ujung jari.
+        x = campur(x, tangan.x + (x - pusat.x) * 0.55, k)
+        y = campur(y, tangan.y + (y - pusat.y) * 0.55, k)
+        z = campur(z, tangan.z + (z - pusat.z) * 0.55, k)
+      } else if (sifat === 'cair') y = Math.min(y, muka)
+      else if (sifat === 'apung') {
+        const sempit = 1 - habis * 0.3 // gelasnya menyempit ke bawah
+        x *= sempit
+        y = Math.max(0.05, y - PUNCAK + muka)
+        z *= sempit
+      } else if (sifat === 'gunduk' && habis) {
+        // Puncaknya membulat, lalu gundukannya makin landai dan sempit.
+        const u = Math.min(1, Math.hypot(x - b.x, z - b.z) / b.r)
+        const lebar = habis < 0.67 ? 1 - habis * 0.3 : Math.max(0, 1 - habis) * 2.42
+        x = b.x + (x - b.x) * lebar
+        z = b.z + (z - b.z) * lebar
+        y = 0.04 + b.h * campur(LANDAI(u), 1 - u, b.lancip * Math.max(0, 1 - habis * 2.5)) * (1 - habis)
+      }
+      p[i] = x
+      p[i + 1] = y
+      p[i + 2] = z
+    }
+  }
+  position.needsUpdate = true
+}
+
+export const LAMA_SUAP = 1.7
+export const TELAN = 0.55 // saat suapan masuk mulut, dalam bagian dari LAMA_SUAP
+const jari = new THREE.Vector3()
+const antara = (t, a, b) => halus(Math.min(1, Math.max(0, (t - a) / (b - a))))
+// Memegang piring, dan bila t > 0 menyuap: tangan kanan mengambil, membawa ke mulut, lalu mengunyah.
+// Gelas diangkat dan dimiringkan ke mulut, isinya turun selama diminum. Dipanggil setelah walk().
+export function memegang(person, item, t, left) {
+  const { arms, head } = person.userData
+  const { minum } = made.get(item.userData.id)
+  const sudah = SUAPAN - left
+  const kunyah = t > TELAN ? Math.sin((t - TELAN) * LAMA_SUAP * 20) * (1 - antara(t, 0.85, 1)) : 0
+  item.position.set(0, 0.92, 0.68)
+  item.rotation.set(0, 0, 0)
+  arms.forEach((arm, i) => arm.rotation.set(-1.25, 0, i ? 0.12 : -0.12))
+  if (minum) {
+    const k = antara(t, 0, 0.25) * (1 - antara(t, 0.72, 1))
+    item.position.set(0, 0.92 + k * 0.28, 0.68 + k * 0.12)
+    item.rotation.x = -k * 0.75
+    arms.forEach((arm) => (arm.rotation.x -= k * 0.5))
+    head.rotation.x -= k * 0.22
+    isi(item, sudah, t, antara(t, 0.25, 0.72))
+    return
+  }
+  const ambil = antara(t, 0, 0.16)
+  const naik = antara(t, 0.32, 0.52)
+  const turun = antara(t, 0.6, 0.8)
+  const k = ambil * (1 - turun)
+  const x = campur(-0.16, -0.03, naik)
+  const y = campur(1.04, 1.47, naik)
+  const z = campur(0.62, 0.7, naik)
+  if (k) raih(person, x, y, z, k)
+  head.rotation.x += naik * (1 - turun) * 0.2 + kunyah * 0.05
+  isi(item, sudah, t, antara(t, 0.14, 0.34), t < TELAN ? jari.set(x, y - 0.79, z - 0.64).divideScalar(0.95) : null)
+}
+// Tanpa suapan yang berjalan, isinya cukup dihitung sekali.
+function isi(item, sudah, t, k, tangan) {
+  const { userData } = item
+  if (!t && userData.sudah === sudah) return
+  userData.sudah = t ? null : sudah
+  susut(item, sudah, k, tangan)
+}
 
 // Letak lima hidangan di meja: tiga di rak belakang, dua di depan.
 export const LETAK = [[-1.2, 1.6, -0.35], [0, 1.6, -0.35], [1.2, 1.6, -0.35], [-0.65, 1, 0.42], [0.65, 1, 0.42]]
@@ -148,8 +284,18 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
   const crumbs = (n) => {
     if (!reduced && held) for (let i = 0; i < n; i++) fx.emit(held.item.getWorldPosition(at), i % 2 ? GOLD : IVORY, { up: 2.4, spread: 2.4, life: 0.5, gravity: 7, grow: 0, size: 0.5 })
   }
+  // Suapan yang terpotong dibatalkan: isi piringnya kembali ke suapan terakhir.
+  const rapi = () => {
+    memegang(owner, held.item, 0, held.left)
+    return held
+  }
+  const lepaskan = () => {
+    held.item.removeFromParent()
+    held = null
+    bite = 0
+  }
   const drop = () => {
-    held?.item.removeFromParent()
+    if (held) singkirkan(held.item)
     held = null
     bite = 0
   }
@@ -161,8 +307,8 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
     hold(id, left = SUAPAN) {
       drop()
       if (id) {
-        const item = fill(dish(id), left)
-        item.scale.setScalar(0.95)
+        const item = sepiring(id)
+        susut(item, SUAPAN - left)
         held = { id, left, item }
         owner.userData.rig.add(item)
         owner.rotation.y = 0 // menghadap kamera, supaya bawaannya terlihat
@@ -171,13 +317,13 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
       tell()
     },
     eat() {
-      if (held && !bite) bite = 0.8
+      if (held && !bite) bite = LAMA_SUAP
     },
     put() {
       if (!held?.left) return
-      const { id, left, item } = held
+      const { id, left, item } = rapi()
       const to = step(owner.position, -1.15, -0.5, colliders) // di sisi kiri layar, bebas dari tombol
-      drop()
+      lepaskan()
       item.position.set(to.x, 0.06, to.z)
       item.rotation.set(0, 0, 0)
       scene.add(item)
@@ -189,14 +335,14 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
       const found = close
       if (!found) return
       laid.splice(laid.indexOf(found), 1)
-      found.item.removeFromParent()
+      singkirkan(found.item)
       api.hold(found.id, found.left)
     },
     toss() {
       if (!held?.left) return
-      const { item } = held
+      const { item } = rapi()
       const from = item.getWorldPosition(new THREE.Vector3())
-      drop()
+      lepaskan()
       const turn = owner.rotation.y
       const near = Math.hypot(bin.x - from.x, bin.z - from.z) < 9
       item.position.copy(from)
@@ -204,33 +350,32 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
       flying.push({ item, from, to: near ? bin : new THREE.Vector3(from.x + Math.sin(turn) * 2.4, 0.1, from.z + Math.cos(turn) * 2.4), t: 0 })
       tell()
     },
+    holding: () => !!held,
     hide() {
       if (held) held.item.visible = false
     },
     // Dipanggil setelah gerak badan dihitung, supaya kedua tangan tetap memegang piring.
     update(dt, busy) {
       if (held) {
-        const k = bite ? Math.sin((bite / 0.8) * Math.PI) : 0
         held.item.visible = true
-        held.item.position.set(0, 0.92 + k * 0.42, 0.68 + k * 0.1)
-        held.item.rotation.x = -k * 0.35
-        owner.userData.arms.forEach((arm, i) => arm.rotation.set(-1.25 - k * 0.65, 0, i ? 0.12 : -0.12))
         if (bite) {
-          const before = bite
+          const before = 1 - bite / LAMA_SUAP
           bite = Math.max(0, bite - dt)
+          const t = 1 - bite / LAMA_SUAP
           if (!busy) owner.rotation.y -= Math.atan2(Math.sin(owner.rotation.y), Math.cos(owner.rotation.y)) * Math.min(1, dt * 12)
-          if (before > 0.4 && bite <= 0.4) {
+          if (before < TELAN && t >= TELAN) {
             held.left--
-            fill(held.item, held.left)
             crumbs(8)
             sound(held.left)
             if (held.left) tell()
           }
+          // Selama satu suapan, isinya dihitung dari keadaan sebelum suapan itu.
+          memegang(owner, held.item, t, t < TELAN ? held.left : held.left + 1)
           if (!bite) {
             if (!held.left) drop()
             tell()
           }
-        }
+        } else memegang(owner, held.item, 0, held.left)
       }
       for (const f of [...flying]) {
         f.t = Math.min(1, f.t + dt / (reduced ? 0.01 : 0.75))
@@ -239,7 +384,7 @@ export function jamuan(scene, { fx, reduced, colliders, sound, bin, onHold, onLa
         f.item.rotation.x = f.t * 7
         if (f.t < 1) continue
         flying.splice(flying.indexOf(f), 1)
-        f.item.removeFromParent()
+        singkirkan(f.item)
         sound(0)
         if (!reduced) for (let i = 0; i < 8; i++) fx.emit(f.to, 0xf3ddb0, { up: 1.6, spread: 2.4, life: 0.5, grow: 2 })
       }

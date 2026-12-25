@@ -483,19 +483,10 @@ export function horizon(scene, { reduced, variants }) {
   })
 
   // Burung, perahu, dan lampion yang dilepas ke langit.
-  const wing = new THREE.PlaneGeometry(1.5, 0.28)
-  const dark = basic(0x5a3a4a, { side: THREE.DoubleSide, fog: false })
-  const birds = Array.from({ length: 7 }, (_, i) => {
-    const bird = new THREE.Group()
-    const wings = [-1, 1].map((s) => {
-      const pivot = new THREE.Group()
-      pivot.add(mesh(wing, dark, s * 0.75, 0, 0))
-      bird.add(pivot)
-      return pivot
-    })
-    scene.add(bird)
-    return { bird, wings, x: i * 9 - 30, y: 19 + (i % 3) * 2, z: -105 - (i % 4) * 6 }
-  })
+  const BIRDS = 7
+  const wings = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 0.28).translate(0.75, 0, 0), basic(0x5a3a4a, { side: THREE.DoubleSide, fog: false }), BIRDS * 2)
+  wings.frustumCulled = false
+  scene.add(wings)
   const boats = [[-46, -36], [-34, -92], [-72, -22], [52, -4]].map(([x, z], i) => {
     const boat = new THREE.Group()
     const hull = mesh(new THREE.SphereGeometry(2, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), i % 2 ? RED : 0x8a4a2b, 0, 0.3, 0)
@@ -524,12 +515,17 @@ export function horizon(scene, { reduced, variants }) {
     path.material.opacity = 0.75 + Math.sin(s * 1.7) * 0.2
     surf.position.x = Math.sin(s * 0.8) * 0.5
     foam.offset.y = s * 0.55
-    birds.forEach(({ bird, wings, x, y, z }, i) => {
-      bird.position.set(((x + s * 2.2 + 70) % 140) - 70, y + Math.sin(s + i) * 0.5, z)
+    dummy.scale.setScalar(1)
+    for (let i = 0; i < BIRDS; i++) {
+      dummy.position.set(((i * 9 + 40 + s * 2.2) % 140) - 70, 19 + (i % 3) * 2 + Math.sin(s + i) * 0.5, -105 - (i % 4) * 6)
       const flap = Math.sin(s * 5 + i) * 0.45 + 0.2
-      wings[0].rotation.z = -flap
-      wings[1].rotation.z = flap
-    })
+      for (const side of [0, 1]) {
+        dummy.rotation.z = side ? flap : Math.PI - flap
+        dummy.updateMatrix()
+        wings.setMatrixAt(i * 2 + side, dummy.matrix)
+      }
+    }
+    wings.instanceMatrix.needsUpdate = true
     boats.forEach((b, i) => {
       b.position.y = -0.35 + Math.sin(s * 1.3 + i * 2) * 0.12
       b.rotation.z = Math.sin(s * 0.9 + i) * 0.04

@@ -3,16 +3,21 @@
   import { couple, events, gift } from '../lib/config.js'
   import { guestName } from '../lib/guest.js'
   import MusicButton from '../lib/MusicButton.svelte'
-  import { PLACES, ADAT, SHOTS, CHARACTERS, MELATI, HIDANGAN, hidangan } from './tata.js'
+  import { PLACES, ADAT, SHOTS, CHARACTERS, MELATI, HIDANGAN, hidangan, tetangga } from './tata.js'
   import { naskah } from './naskah.js'
-  import { wakeSound, ting, playMusic, pauseMusic, setTune, duck, hear, LAGU } from './sound.js'
+  import { dorong } from './move.js'
+  import { wakeSound, ting, ayam, playMusic, pauseMusic, setTune, duck, hear, LAGU } from './sound.js'
 
   // Dunia 3D diunduh di balik gerbang pembuka (game/index.html).
   let { opening } = $props()
 
   const guest = guestName()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const classic = `/${location.search}` // ?kpd= ikut terbawa
+  // Dari tombol di undangan digital (?masuk=1): langsung masuk, tanpa memilih karakter dulu.
+  const query = new URLSearchParams(location.search)
+  const langsung = query.has('masuk')
+  query.delete('masuk')
+  const classic = query.size ? `/?${query}` : '/' // ?kpd= ikut terbawa
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${events.coords.join(',')}`
 
   let canvas = $state()
@@ -22,16 +27,21 @@
   let ytWrap = $state()
   let playing = $state(false)
   // ?adat=jawa di tautan menentukan tema awal; tamu tetap bisa menggantinya.
-  const asked = new URLSearchParams(location.search).get('adat')
+  const asked = query.get('adat')
   let adat = $state(ADAT.some((a) => a.id === asked) ? asked : 'minang')
   const FIRST = { minang: 0, jawa: 2 } // karakter awal tiap adat: Uda, Mas
-  let chosen = $state(FIRST[asked] ?? 0)
+  // Sapaan di undangan menentukan karakter awalnya: Ibu dan Mbak mendapat Uni atau Mbak.
+  const ibu = /^(ibu|bu|ny|nyonya|mbak|uni|sdri|saudari)\b/i.test(guest)
+  let chosen = $state((FIRST[asked] ?? 0) + (ibu ? 1 : 0))
   let near = $state(null)
   let spot = $state(null) // tempat berkegiatan khusus: foto, musik, tari
   let open = $state(null) // id tempat yang sedang didekati kamera
   let part = $state(0) // bagian ke berapa dari tempat itu
   let rowHeight = $state(0)
-  let keyboard = $state(0) // tinggi papan ketik HP yang menutupi layar
+  let keyboard = $state(0) // tinggi papan ketik HP yang menutupi kanvas
+  let lifted = $state(0) // jarak formulir dari tepi bawah layar
+  let full = $state(0) // tinggi kanvas yang dikunci selama mengetik
+  let shift = $state(0) // geseran layar iPhone saat papan ketik muncul
   let main = $state() // tombol utama saat kamera mendekat
   let print = $state('') // foto bersama mempelai
   let flash = $state(false)
@@ -61,16 +71,24 @@
           const made = createWorld(canvas, {
             reduced,
             guest,
+            awal: { adat, chosen }, // hanya adat ini yang dibangun; yang lain menyusul bila dipilih
             onNear: (p) => (near = p),
             onSpot: (id) => {
               spot = id
               if (id !== 'musik') pads = false
             },
             onPhoto: (i) => read('galeri', i),
+            onBuka: (id) => read(id),
+            onJauh: (tempat) => tell(`Mendekatlah ke ${tempat} untuk membukanya.`),
             onHold: holding,
             onLaid: (id) => (laid = id),
+            onReach: (now) => (reach = now),
+            onCouple: salami,
+            onAntre: (now) => (now === 'foto' ? potret() : (antre = now)),
             onMelati: collected,
+            onTimang: timed,
             sound: ting,
+            suara: (...bunyi) => music !== 'paused' && ayam(...bunyi), // ikut diam saat musiknya dijeda
           })
           gerbang.tahap(6, 'Menyalakan obor')
           await made.ready
@@ -83,7 +101,14 @@
           return gerbang.buka()
         }
         gerbang.tahap(7, 'Silakan masuk')
-        setTimeout(gerbang.buka, 500)
+        setTimeout(() => {
+          gerbang.buka()
+          if (!langsung) return
+          start()
+          read('gerbang') // papan "Selamat datang" atas nama tamu
+          // Peramban bisa menahan musik sampai sentuhan pertama.
+          if (!thrifty) addEventListener('pointerdown', () => music !== 'playing' && (wakeSound(), startMusic()), { once: true })
+        }, 500)
         world.furnish().then(keep)
       })
       .catch(() => {
@@ -162,6 +187,7 @@
   let held = $state.raw(null) // { id, left } yang sedang dibawa
   let laid = $state(null) // makanan yang ditaruh di dekat kaki
   let bekal = $state.raw([])
+  let reach = $state.raw({}) // yang bisa dilakukan sekarang, dari dunia: ayam, bola, payung, tamu di dekat, dan sedang menari
   const nama = (id) => hidangan(id).name
   const dishes = $derived(HIDANGAN[adat])
 
@@ -174,8 +200,14 @@
     held = now
   }
   let eating = false
-  // Tangan hanya muat satu piring, jadi yang lama masuk bekal dulu.
-  const free = () => held && (bekal = [...bekal, held])
+  // Tangan hanya muat satu: piring yang lama masuk bekal, yang lain dilepas.
+  function free() {
+    if (held) {
+      bekal = [...bekal, held]
+      world.hold(null)
+    }
+    world.lepas()
+  }
   function take(i) {
     const { id, name } = dishes[i]
     dish = i
@@ -196,12 +228,24 @@
     simpan() {
       tell(`${nama(held.id)} disimpan di bekal.`)
       free()
-      world.hold(null)
     },
     buang() {
       eating = false
       world.toss()
     },
+  }
+  // Yang sedang dibawa, dan pilihannya: [tulisan, aksi]. Angka 1 sampai 4 di papan ketik mengikuti urutannya.
+  const bawa = $derived.by(() => {
+    if (held) return { nama: nama(held.id), aksi: [[hidangan(held.id).minum ? 'Minum' : 'Makan', HOLD.makan], ['Taruh', HOLD.taruh], ['Simpan', HOLD.simpan], ['Buang', HOLD.buang]] }
+    if (reach.ayam && reach.ayam !== 'dekat') return { nama: 'Ayam', aksi: [[reach.ayam === 'angkat' ? 'Peluk' : 'Angkat', world.ayam.raise], ['Lempar', world.ayam.toss], ['Lepas', world.ayam.release]] }
+    if (reach.bola === 'pegang') return { nama: reach.timang ? `Timang ${reach.timang}` : 'Bola rotan', aksi: [['Timang', world.bola.timang], ['Tendang', world.bola.kick], ['Oper', world.bola.pass], ['Taruh', world.bola.put]] }
+    if (reach.payung === 'pegang') return { nama: 'Payung', aksi: [['Putar', world.payung.spin], [reach.kembang ? 'Kuncup' : 'Buka', world.payung.fold], ['Tancap', world.payung.plant]] }
+    return null
+  })
+  let rekor = 0
+  function timed(n) {
+    tell(`Bola ditimang ${n} kali${n > rekor && rekor ? ', rekor baru' : ''}.${n < 3 ? ' Sentuh lagi saat bolanya turun.' : ''}`)
+    rekor = Math.max(rekor, n)
   }
   function unpack() {
     const [item, ...rest] = bekal
@@ -226,10 +270,7 @@
     home = true
     pads = false
     release()
-    if (held) {
-      free()
-      world.hold(null)
-    }
+    free()
     sang = music === 'playing'
     world.greet()
     await new Promise((r) => setTimeout(r, reduced ? 0 : 1300))
@@ -257,6 +298,7 @@
   let draft = $state('')
   let signed = $state(guest === 'Tamu Undangan' ? '' : guest)
 
+  let arah = 0 // arah papan dibalik pada penulisan berikutnya
   const board = $derived.by(() => {
     if (!part) return naskah('penutup', 0, guest)
     if (writing && draft.trim()) return [['isi', draft.trim()], ['tebal', signed.trim() || 'Nama Anda']]
@@ -266,7 +308,8 @@
     return [['judul', 'Buku Ucapan'], ['isi', 'Belum ada ucapan. Jadilah yang pertama mendoakan kedua mempelai.']]
   })
   $effect(() => {
-    if (open === 'penutup') world.write(board)
+    if (open === 'penutup') world.write(board, arah)
+    arah = 0
   })
 
   async function ask(body) {
@@ -277,9 +320,10 @@
     book = 'siap'
     return answer
   }
-  function openBook() {
+  function openBook(write = true) {
+    arah = 1
     turnTo(1)
-    writing = true
+    writing = write
     page = 0
     ask().catch(() => (book = 'gagal'))
   }
@@ -303,19 +347,30 @@
   }
   function flip(d) {
     status = ''
+    arah = d
     page = (page + d + wishes.length) % wishes.length
   }
-  // Formulir naik mengikuti papan ketik di HP.
+  // Papan ketik HP: Android mengecilkan halaman, iPhone menggesernya. Kanvas dikunci pada ukuran semula
+  // supaya latarnya diam, dan hanya formulir yang naik.
   $effect(() => {
     const view = window.visualViewport
     if (!writing || !view) return
-    const lift = () => (keyboard = Math.max(0, Math.round(innerHeight - view.height - view.offsetTop)))
-    view.addEventListener('resize', lift)
-    view.addEventListener('scroll', lift)
+    const wide = innerWidth
+    full = canvas.clientHeight
+    const fit = () => {
+      if (innerWidth !== wide) full = 0 // HP diputar: ikuti ukuran baru
+      shift = Math.max(0, Math.round(view.offsetTop))
+      lifted = Math.max(0, Math.round(innerHeight - view.height - view.offsetTop))
+      const hidden = Math.round((full || innerHeight) - view.height)
+      keyboard = hidden > 80 ? hidden : 0 // selisih kecil hanya bilah alamat
+    }
+    view.addEventListener('resize', fit)
+    view.addEventListener('scroll', fit)
     return () => {
-      view.removeEventListener('resize', lift)
-      view.removeEventListener('scroll', lift)
-      keyboard = 0
+      view.removeEventListener('resize', fit)
+      view.removeEventListener('scroll', fit)
+      keyboard = lifted = shift = 0
+      setTimeout(() => writing || (full = 0), 700) // setelah papan ketik selesai menutup
     }
   })
 
@@ -347,7 +402,10 @@
     part = at
     status = ''
     pads = writing = false
-    knob = { x: 0, y: 0 }
+    fingers.clear()
+    ketukan.clear()
+    world.grab(false)
+    release()
     await tick()
     main?.focus()
   }
@@ -374,62 +432,162 @@
   const forward = () => (part < parts - 1 ? turnTo(part + 1) : leave())
   const back = () => part && turnTo(part - 1)
 
-  // Sentuhan pada dunia: berjalan atau menyapa. Di galeri: ketuk foto untuk mendekat, ketuk lagi untuk mundur, geser untuk melihat sisi lain.
-  let touch = null
+  // Sentuhan pada dunia: geser untuk berjalan, ketuk untuk menyapa. Pada papan yang didekati: geser ke samping untuk pindah, ketuk untuk lanjut
+  // atau memperbesar, cubit atau putar roda untuk mendekat, tarik ke bawah atau ketuk di luar papan untuk kembali.
+  const fingers = new Map()
+  const ketukan = new Map() // jari yang baru menyentuh pelataran dan belum bergeser
+  let touch = null // sentuhan satu jari
+  let handled = $state(false) // sudah pernah menyentuh papan: petunjuknya tidak perlu lagi
+  const coarse = matchMedia('(pointer: coarse)').matches
+  const stepOut = () => (open === 'galeri' && part ? turnTo(0) : leave())
+  // Pindah ke samping. Mengembalikan false bila tidak ada apa-apa di sana.
+  function swipe(d) {
+    if (open === 'prasmanan') return false
+    if (open === 'penutup') {
+      if (!part) d > 0 && openBook(false)
+      else if (wishes.length > 1) flip(d)
+      else if (d < 0) turnTo(0)
+      return
+    }
+    if (open === 'galeri' && !part) return
+    const to = tetangga(open, part, d)
+    if (to >= 0) turnTo(to)
+    else if (open === 'galeri') turnTo(((part - 1 + d + parts - 1) % (parts - 1)) + 1)
+  }
+  function tapBoard(x, y) {
+    if (open === 'galeri') {
+      const hit = world.photoAt(x, y)
+      return turnTo(hit === part ? 0 : hit)
+    }
+    if (open === 'prasmanan') {
+      const i = world.dishAt(x, y)
+      return i >= 0 && take(i)
+    }
+    const hit = world.partAt(x, y, part)
+    if (hit < 0) return leave()
+    if (open === 'penutup') return !part || wishes.length > 1 ? swipe(part && x < innerWidth * 0.35 ? -1 : 1) : (writing = true)
+    if (hit !== part) return turnTo(hit)
+    if (open === 'hadiah' && part) return copy(gift.accounts[part - 1])
+    const to = part + (x < innerWidth * 0.35 ? -1 : 1)
+    if (to >= 0 && to < parts) turnTo(to)
+    else world.closer(0.55, x, y)
+  }
   function press(e) {
     if (home) return
-    if (!open) return world?.tap(e.clientX, e.clientY)
-    touch = { x: e.clientX, y: e.clientY, last: e.clientX }
+    if (!open) {
+      if (e.button) return
+      // Ditunggu sampai diangkat atau digeser: mengetuk berarti menyapa, menggeser berarti berjalan.
+      if (reach.timang) return world.tap(e.clientX, e.clientY)
+      canvas.setPointerCapture(e.pointerId)
+      return ketukan.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    }
+    if (writing || e.button) return
+    canvas.setPointerCapture(e.pointerId)
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    touch = fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null
+    world.grab(true)
   }
   function drag(e) {
+    const { clientX: x, clientY: y } = e
     if (!open) {
       canvas.style.cursor = ''
-      if (e.buttons) world?.tap(e.clientX, e.clientY, true)
-    } else if (open === 'galeri') {
-      if (touch) {
-        world.pan(e.clientX - touch.last)
-        touch.last = e.clientX
-      } else canvas.style.cursor = world.photoAt(e.clientX, e.clientY) ? 'pointer' : ''
-    } else if (open === 'prasmanan') {
-      const i = world.dishAt(e.clientX, e.clientY)
-      if (i >= 0 && !touch) dish = i
-      canvas.style.cursor = i >= 0 ? 'pointer' : ''
+      const from = ketukan.get(e.pointerId)
+      if (from && Math.hypot(x - from.x, y - from.y) > 12) {
+        ketukan.delete(e.pointerId)
+        genggam(e, from.x, from.y)
+      }
+      return
     }
+    const was = fingers.get(e.pointerId)
+    const food = open === 'prasmanan' ? world.dishAt(x, y) : -1
+    if (food >= 0) dish = food
+    if (!was) {
+      const hit = open === 'galeri' ? world.photoAt(x, y) : open === 'prasmanan' ? food + 1 : world.partAt(x, y, part) + 1
+      canvas.style.cursor = hit && !writing ? 'pointer' : ''
+      return
+    }
+    const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1]
+    if (other) {
+      const gap = (p) => Math.max(24, Math.hypot(p.x - other.x, p.y - other.y))
+      world.closer(gap(was) / gap({ x, y }), (x + other.x) / 2, (y + other.y) / 2)
+      world.pan((x - was.x) / 2, (y - was.y) / 2)
+    } else {
+      world.pan(x - was.x, y - was.y)
+      canvas.style.cursor = 'grabbing'
+    }
+    Object.assign(was, { x, y })
   }
   function lift(e) {
-    if (touch && open === 'galeri' && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < 10) {
-      const hit = world.photoAt(e.clientX, e.clientY)
-      turnTo(hit === part ? 0 : hit)
-    }
-    if (touch && open === 'prasmanan') {
-      const i = world.dishAt(e.clientX, e.clientY)
-      if (i >= 0) take(i)
-    }
+    if (ketukan.delete(e.pointerId) && !open && e.type === 'pointerup') world?.tap(e.clientX, e.clientY)
+    if (!fingers.delete(e.pointerId) || fingers.size) return
+    const size = world.grab(false)
+    const from = touch
     touch = null
+    canvas.style.cursor = ''
+    if (!open || e.type === 'pointercancel') return
+    handled = true
+    if (!from) return size > 1.12 && stepOut() // dicubit mengecil: kembali
+    const dx = e.clientX - from.x
+    const dy = e.clientY - from.y
+    if (Math.hypot(dx, dy) < 10) size < 0.95 ? world.closer(1 / size, e.clientX, e.clientY) : tapBoard(e.clientX, e.clientY)
+    else if (size < 0.95) return // sedang diperbesar: jari hanya menggeser pandangan
+    else if (Math.abs(dx) > Math.abs(dy)) Math.abs(dx) > 45 && swipe(dx < 0 ? 1 : -1)
+    else if (dy > 70) stepOut()
+  }
+  function wheel(e) {
+    if (!open || writing) return
+    handled = true
+    world.closer(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY)
   }
 
   // Kegiatan di tempat khusus.
-  const DEEDS = { foto: 'Foto', musik: 'Main musik', tari: 'Menari', pulang: 'Pulang' }
+  const label = $derived(
+    laid ? 'Ambil'
+    : reach.menari ? 'Ganti gerak'
+    : reach.ayam === 'dekat' ? 'Tangkap'
+    : !bawa && reach.bola === 'dekat' ? 'Ambil bola'
+    : !bawa && reach.payung === 'dekat' ? 'Ambil payung'
+    : { foto: 'Salami mempelai', musik: 'Main musik', tari: 'Menari', pulang: 'Pulang' }[spot],
+  )
+  const ambil = (benda) => () => {
+    free()
+    world[benda].take()
+  }
   let danced = false
-  function deed() {
-    if (laid) pickUp()
-    else if (spot === 'pulang') goHome()
-    else if (spot === 'musik') pads = true
-    else if (spot === 'tari') {
-      world.dance()
-      if (!danced) tell('Tamu di sekitar ikut menari. Berjalanlah untuk berhenti.')
-      danced = true
-    } else if (spot === 'foto') {
-      print = ''
-      approach('foto')
-      setTimeout(() => {
-        if (open !== 'foto') return
-        print = world.photograph(`${guest} bersama kedua mempelai`)
-        flash = true
-        ting(7)
-        setTimeout(() => (flash = false), 60)
-      }, 1300)
-    }
+  function menari() {
+    const isi = bawa && !held ? `${bawa.nama} dilepas. ` : ''
+    free()
+    const name = world.dance()
+    tell(danced ? isi + name : `${isi}${name}. Ketuk lagi untuk ganti gerak, berjalanlah untuk berhenti.`)
+    danced = true
+  }
+  const DEEDS = {
+    Ambil: pickUp,
+    Tangkap: ambil('ayam'),
+    'Ambil bola': ambil('bola'),
+    'Ambil payung': ambil('payung'),
+    Menari: menari,
+    'Ganti gerak': menari,
+    'Main musik': () => (pads = true),
+    Pulang: goHome,
+    'Salami mempelai': salami,
+  }
+  const deed = () => DEEDS[label]()
+  // Menyalami mempelai pria, mempelai wanita, lalu berfoto bertiga.
+  let antre = $state('') // yang sedang disalami: pria atau wanita
+  function salami() {
+    release()
+    free()
+    antre = 'pria'
+    world.salami()
+  }
+  function potret() {
+    antre = ''
+    print = world.photograph(`${guest} bersama kedua mempelai`)
+    flash = true
+    ting(7)
+    setTimeout(() => (flash = false), 60)
+    approach('foto')
   }
 
   function goTo(id) {
@@ -439,6 +597,7 @@
     canvas.focus()
   }
   function openMenu() {
+    release()
     world.pause(true)
     menu.showModal()
   }
@@ -455,6 +614,7 @@
   const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' }
   function keydown(e) {
     if (!playing || home || menu?.open) return
+    if (antre) return e.code === 'Escape' && world.salami(false)
     if (open) {
       if (e.code === 'Escape') writing ? (writing = false) : leave()
       else if (writing || open === 'penutup') return
@@ -472,10 +632,10 @@
     } else if (e.repeat) return
     else if (e.code === 'KeyE' && near) read(near.id)
     else if (e.code === 'KeyQ') world.greet()
-    else if (e.code === 'KeyF' && (spot || laid)) deed()
+    else if (e.code === 'KeyF' && label) deed()
     else if (e.code === 'Escape') pads = false
     else if (pads && /^Digit[1-5]$/.test(e.code)) world.strike(+e.code.at(-1) - 1)
-    else if (held && /^Digit[1-4]$/.test(e.code)) Object.values(HOLD)[+e.code.at(-1) - 1]()
+    else if (bawa && /^Digit[1-4]$/.test(e.code)) bawa.aksi[+e.code.at(-1) - 1]?.[1]()
     else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
       e.preventDefault()
       world.leap()
@@ -483,35 +643,73 @@
   }
   const keyup = (e) => world?.keys.delete(KEYS[e.code])
 
-  // Tuas arah: jarak dari pusat menentukan laju.
+  // Tuas arah. Bisa dipegang di tempatnya, atau muncul di bawah jari yang menggeser pelataran. Bila jari keluar dari
+  // lingkarannya, tuasnya ikut, jadi berbalik arah cukup dengan geseran pendek.
+  const TUAS = 56 // jari-jari
+  let tuas = $state.raw(null) // { id, x, y } jari yang memegang dan titik tengahnya
+  function genggam(e, x, y) {
+    if (tuas) return
+    tuas = { id: e.pointerId, x, y }
+    geser(e)
+  }
   function stick(e) {
-    if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId)
-    else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
     const r = e.currentTarget.getBoundingClientRect()
-    let x = (e.clientX - r.left - r.width / 2) / (r.width / 2)
-    let y = (e.clientY - r.top - r.height / 2) / (r.height / 2)
-    const len = Math.hypot(x, y)
-    if (len > 1) [x, y] = [x / len, y / len]
-    knob = { x, y }
-    Object.assign(world.input, knob)
+    genggam(e, r.left + r.width / 2, r.top + r.height / 2)
+  }
+  function geser(e) {
+    if (e.pointerId !== tuas?.id) return
+    const dx = e.clientX - tuas.x
+    const dy = e.clientY - tuas.y
+    const k = Math.min(1, TUAS / Math.hypot(dx, dy) || 1)
+    knob = { x: (dx * k) / TUAS, y: (dy * k) / TUAS }
+    if (k < 1) tuas = { id: tuas.id, x: e.clientX - dx * k, y: e.clientY - dy * k }
+    Object.assign(world.input, dorong(dx, dy, TUAS))
   }
   function release() {
+    tuas = null
     knob = { x: 0, y: 0 }
     Object.assign(world.input, knob)
   }
+
+  // Browser HP tidak mengirim click selama ada jari lain di layar, misalnya jempol di tuas. Tombolnya ditekan dari sini.
+  const jari = new Map() // pointerId ke { tombol, ramai }
+  let ditekan = 0
+  const tombolDi = (el) => el?.closest?.('button, a')
+  function turun(e) {
+    if (e.pointerType !== 'touch') return
+    jari.set(e.pointerId, { tombol: tombolDi(e.target) })
+    if (jari.size > 1) for (const j of jari.values()) j.ramai = true
+  }
+  function naik(e) {
+    if (e.pointerId === tuas?.id) release()
+    const j = jari.get(e.pointerId)
+    jari.delete(e.pointerId)
+    if (e.type !== 'pointerup' || !j?.ramai || !j.tombol || tombolDi(document.elementFromPoint(e.clientX, e.clientY)) !== j.tombol) return
+    ditekan = performance.now()
+    j.tombol.click()
+  }
+  // Bila browser tetap mengirim click-nya sendiri, jangan sampai terhitung dua kali.
+  function sekali(e) {
+    if (!e.isTrusted || performance.now() - ditekan > 350) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
 </script>
 
-<svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => world?.keys.clear()} />
+<svelte:window onkeydown={keydown} onkeyup={keyup} onblur={() => world?.keys.clear()} onpointerdowncapture={turun} onpointermove={geser} onpointerup={naik} onpointercancel={naik} onclickcapture={sekali} />
 <svelte:document onvisibilitychange={hidden} />
 
 <canvas
   bind:this={canvas}
+  style:height={full ? `${full}px` : null}
+  style:translate={shift ? `0 ${shift}px` : null}
   tabindex="0"
-  aria-label="Pelataran pernikahan. Gunakan tombol panah atau WASD untuk berjalan, tombol E untuk membuka tempat terdekat, spasi untuk melompat, Q untuk memberi salam, F untuk berfoto, bermain musik, menari, atau mengambil makanan yang ditaruh, dan angka 1 sampai 4 untuk makan, menaruh, menyimpan, atau membuang makanan yang dibawa."
+  aria-label="Pelataran pernikahan. Gunakan tombol panah atau WASD untuk berjalan, tombol E untuk membuka tempat terdekat, spasi untuk melompat, Q untuk memberi salam atau bersalaman dengan tamu terdekat, F untuk menyalami mempelai lalu berfoto, bermain musik, menari, menangkap ayam, atau mengambil bola, payung, dan makanan yang ditaruh, dan angka 1 sampai 4 untuk pilihan benda yang sedang dibawa."
   onpointerdown={press}
   onpointermove={drag}
   onpointerup={lift}
-  onpointercancel={() => (touch = null)}
+  onpointercancel={lift}
+  onwheel={wheel}
 ></canvas>
 
 {#snippet adatPicker()}
@@ -568,6 +766,11 @@
     <button class="go" type="button" bind:this={again} onclick={comeBack}>Masuk lagi</button>
     <a class="go gold" href={classic}>Buka undangan digital</a>
   </section>
+{:else if antre}
+  <div class="steer" role="group" aria-label="Menyalami mempelai">
+    <p class="hint note" role="status">Bersalaman dengan {antre === 'pria' ? `mempelai pria, ${couple.groom}` : `mempelai wanita, ${couple.bride}`}</p>
+    <button class="go" type="button" onclick={() => world.salami(false)}>Langsung berfoto</button>
+  </div>
 {:else if !open}
   <div class="hud">
     <button class="chip" type="button" onclick={openMenu} aria-label="Daftar tempat, {visited.length} dari {PLACES.length} sudah dibuka">
@@ -591,16 +794,13 @@
       <button class="go" type="button" onclick={() => (pads = false)}>Selesai bermain</button>
     </div>
   {:else}
-  <div class="acts" class:full={held}>
-    {#if laid || spot}<button class="deed" type="button" onclick={deed}>{laid ? 'Ambil' : DEEDS[spot]}</button>{/if}
-    {#if held}
-      <p>{nama(held.id)}</p>
-      <button type="button" onclick={HOLD.makan}>{hidangan(held.id).minum ? 'Minum' : 'Makan'}</button>
-      <button type="button" onclick={HOLD.taruh}>Taruh</button>
-      <button type="button" onclick={HOLD.simpan}>Simpan</button>
-      <button type="button" onclick={HOLD.buang}>Buang</button>
+  <div class="acts" class:full={bawa}>
+    {#if label}<button class="deed" type="button" onclick={deed}>{label}</button>{/if}
+    {#if bawa}
+      <p>{bawa.nama}</p>
+      {#each bawa.aksi as [tulisan, aksi]}<button type="button" onclick={() => aksi()}>{tulisan}</button>{/each}
     {:else}
-      <button type="button" onclick={() => world.greet()}>Salam</button>
+      <button type="button" onclick={() => world.greet()}>{reach.kawan ? 'Salaman' : 'Salam'}</button>
       <button type="button" onclick={() => world.leap()}>Lompat</button>
     {/if}
   </div>
@@ -610,11 +810,10 @@
   <div
     class="stick"
     role="presentation"
+    class:aktif={tuas}
+    style:left={tuas && `${tuas.x - TUAS}px`}
+    style:top={tuas && `${tuas.y - TUAS}px`}
     onpointerdown={stick}
-    onpointermove={stick}
-    onpointerup={release}
-    onpointercancel={release}
-    onlostpointercapture={release}
   >
     <i style:translate="{knob.x * 34}px {knob.y * 34}px"></i>
   </div>
@@ -623,7 +822,7 @@
     {#if near}
       <button class="go" type="button" onclick={() => read(near.id)}>Buka {near.name}</button>
     {:else if visited.length === 0}
-      <p class="hint">Geser tuas untuk berjalan. Ketuk orang untuk menyapa.</p>
+      <p class="hint">{coarse ? 'Geser layar untuk berjalan. Ketuk orang untuk menyapa.' : 'Tekan tombol panah atau seret layar untuk berjalan.'}</p>
     {/if}
   </div>
   {/if}
@@ -635,25 +834,39 @@
 <div class="yt" bind:this={ytWrap} aria-hidden="true"></div>
 <div class="flash" class:on={flash} aria-hidden="true"></div>
 
-<dialog bind:this={menu} class="sheet" aria-label="Menu" onclose={() => world.pause(false)}>
-  <h2 class="display">Menu</h2>
-  <div class="pindah">
-    <a class="go gold" href={classic}>Undangan digital</a>
-    <button class="go" type="button" onclick={goHome}>Pulang</button>
-  </div>
-  {@render adatPicker()}
-  <ul class="places">
+<!-- Ketukan di luar kertasnya (pada dialog itu sendiri) ikut menutup menu. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog bind:this={menu} class="sheet" aria-label="Menu" onclose={() => world.pause(false)} onclick={(e) => e.target === menu && menu.close()}>
+  <header>
+    <h2 class="display">Menu</h2>
+    <button class="round" type="button" onclick={() => menu.close()} aria-label="Tutup menu">×</button>
+  </header>
+  <div class="isi">
+  <p class="jumlah" id="tempat"><b>Pergi ke</b> {visited.length} dari {PLACES.length} sudah dibuka</p>
+  <ul class="places" aria-labelledby="tempat">
     {#each PLACES as p}
       <li>
-        <button type="button" onclick={() => goTo(p.id)}>
-          <span>{p.name}</span>
-          <small>{visited.includes(p.id) ? 'Sudah dibuka' : 'Belum'}</small>
+        <button type="button" class:on={visited.includes(p.id)} onclick={() => goTo(p.id)}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m7.5 12.5 3 3 6-6.5" /></svg>
+          {p.name}
+          {#if visited.includes(p.id)}<span class="sr">, sudah dibuka</span>{/if}
         </button>
       </li>
     {/each}
   </ul>
+  {@render adatPicker()}
+  <div class="adat empat" role="group" aria-label="Karakter">
+    <span>Karakter</span>
+    {#each CHARACTERS as c, i}
+      <button type="button" class:on={chosen === i} aria-pressed={chosen === i} onclick={() => (choose(i), menu.close())}>{c.name}</button>
+    {/each}
+  </div>
   <p class="credit">Musik: <a href="https://www.youtube.com/watch?v={LAGU[adat].id}" target="_blank" rel="noopener noreferrer">{LAGU[adat].judul}</a>, {LAGU[adat].oleh}</p>
-  <button class="go" type="button" onclick={() => menu.close()}>Tutup</button>
+  </div>
+  <footer>
+    <a class="go gold" href={classic}>Undangan digital</a>
+    <button class="go" type="button" onclick={goHome}>Pulang</button>
+  </footer>
 </dialog>
 
 <!-- Naskahnya tertulis di papan 3D. Di sini hanya tombol, dan salinan teks untuk pembaca layar. -->
@@ -663,7 +876,10 @@
     {#each open === 'penutup' ? (writing ? [] : board) : naskah(open, part, guest) as [gaya, text]}<p lang={gaya === 'arab' ? 'ar' : 'id'}>{text}</p>{/each}
     {status}
   </div>
-  <div class="steer" role="group" aria-label={title} bind:clientHeight={rowHeight} style:margin-bottom="{keyboard}px">
+  <div class="steer" role="group" aria-label={title} bind:clientHeight={rowHeight} style:margin-bottom="{lifted}px" class:ringkas={keyboard > 0}>
+    {#if !handled && !writing && open !== 'galeri' && open !== 'prasmanan'}
+      <p class="hint note" aria-hidden="true">{parts > 1 ? 'Geser atau ketuk papan untuk lanjut, ' : 'Ketuk papan atau '}{coarse ? 'cubit' : 'putar roda tetikus'} untuk memperbesar.</p>
+    {/if}
     {#if open === 'lokasi'}
       <a class="go gold" href={directions} target="_blank" rel="noopener noreferrer">Petunjuk arah</a>
     {:else if open === 'hadiah' && part}
@@ -683,7 +899,7 @@
       {:else}
         {#if status}<p class="hint note" aria-hidden="true">{status}</p>{/if}
         {#if !part}
-          <button class="go gold" type="button" onclick={openBook}>Beri ucapan</button>
+          <button class="go gold" type="button" onclick={() => openBook()}>Beri ucapan</button>
         {:else}
           {#if wishes.length > 1}
             <button class="round" type="button" onclick={() => flip(-1)} aria-label="Ucapan sebelumnya">‹</button>
@@ -984,17 +1200,18 @@
     right: 1rem;
     bottom: calc(max(2.3rem, env(safe-area-inset-bottom)) + 4.6rem);
     display: grid;
-    gap: 0.55rem;
+    grid-template-columns: 62px 62px;
+    gap: 0.5rem;
   }
   /* Tangan penuh: pilihan untuk makanan yang dibawa. */
   .acts.full {
-    grid-template-columns: 58px 58px;
-    gap: 0.4rem;
+    gap: 0.4rem 0.5rem;
   }
   .acts.full button {
-    width: 58px;
-    height: 58px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
+  }
+  .acts.full button.deed {
+    font-size: 0.85rem;
   }
   .acts.full p {
     grid-column: 1 / -1;
@@ -1006,22 +1223,21 @@
     font-weight: 600;
     text-align: center;
   }
-  .acts.full .deed {
-    grid-column: 2;
-  }
   .acts button {
-    width: 68px;
-    height: 68px;
+    width: 62px;
+    height: 62px;
     border: 2px solid #5a1216;
     border-radius: 50%;
     background: #f2bb45;
     color: #43120f;
-    font: 600 0.88rem var(--body);
+    padding: 0;
+    font: 600 0.8rem var(--body);
     box-shadow: 0 3px 0 #8a4a2b;
     touch-action: manipulation;
     cursor: pointer;
   }
-  .acts button:active {
+  .acts button:active,
+  .acts button.deed:active {
     translate: 0 2px;
     box-shadow: 0 1px 0 #8a4a2b;
   }
@@ -1030,10 +1246,18 @@
     background: #fff3d9;
     color: #5a1216;
   }
-  .acts .deed {
+  /* Aksi khas tempat ini: satu kapsul selebar dua tombol bulat di bawahnya. */
+  .acts button.deed {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 48px;
+    padding: 0;
+    border-radius: 999px;
     background: #b3262b;
     color: #fff3d9;
-    line-height: 1.1;
+    box-shadow: 0 3px 0 #5a1216;
+    font-size: 0.9rem;
+    white-space: nowrap;
     animation: pop 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
   }
   .pads {
@@ -1127,6 +1351,17 @@
     background: #fff3d9;
     color: #43120f;
   }
+  /* Papan ketik terbuka: formulir dipadatkan supaya papan ucapannya tetap terlihat. */
+  .steer.ringkas form {
+    gap: 0.35rem;
+    padding: 0.55rem 0.7rem;
+  }
+  .steer.ringkas :is(input, textarea) {
+    padding-block: 0.3rem;
+  }
+  .steer.ringkas textarea {
+    height: 3.7rem;
+  }
   .steer label,
   .steer form .note {
     grid-column: 1 / -1;
@@ -1186,6 +1421,22 @@
     background: rgb(255 243 217 / 0.55);
     touch-action: none;
   }
+  .stick.aktif {
+    bottom: auto;
+    background: rgb(255 243 217 / 0.8);
+  }
+  /* Dua jempol bekerja bersamaan: browser tidak boleh mengira ini cubitan, geseran halaman, atau memilih tulisan. */
+  .stick,
+  .acts,
+  .acts button,
+  .prompt .go,
+  .hud > *,
+  .menu {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
   .stick i {
     width: 50px;
     height: 50px;
@@ -1206,6 +1457,16 @@
     pointer-events: auto;
     animation: pop 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
   }
+  .prompt .go {
+    padding-inline: clamp(1rem, 7vw, 1.8rem);
+    white-space: nowrap;
+  }
+  @media (max-width: 359px) {
+    .prompt .go {
+      padding-inline: 0.6rem;
+      font-size: 0.92rem;
+    }
+  }
   @keyframes pop {
     from {
       scale: 0.7;
@@ -1223,15 +1484,84 @@
 
   .sheet {
     width: min(100% - 1.5rem, 30rem);
-    max-height: 82dvh;
-    padding: 1.3rem 1.2rem;
+    max-width: none;
+    max-height: 88dvh;
+    padding: 0;
     border-radius: 24px;
-    text-align: center;
+    overflow: hidden;
   }
+  /* Judul dan pilihan pulang tetap di tempat, hanya isinya yang bergulir. */
   .sheet[open] {
     display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .sheet header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.7rem 0.8rem 0.5rem 1.1rem;
+  }
+  .sheet header .round {
+    width: 44px;
+    height: 44px;
+    background: none;
+  }
+  .sheet .isi {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
-    justify-items: center;
+    padding: 0.2rem 1.1rem 1rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sheet footer {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.6rem;
+    padding: 0.8rem 1.1rem 1.1rem;
+    border-top: 2px solid #e3c89a;
+  }
+  .sheet footer .go {
+    padding-inline: 1.1rem;
+    white-space: nowrap;
+  }
+  .jumlah {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: -0.5rem;
+    font-size: 0.92rem;
+  }
+  .jumlah b {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  /* Di menu, pilihannya satu baris penuh yang terbagi rata. */
+  .sheet .adat {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem 0;
+  }
+  .sheet .adat.empat {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .sheet .adat span {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .sheet .adat button {
+    padding: 0;
+    border-radius: 0;
+    margin-left: -2px;
+  }
+  .sheet .adat span + button {
+    margin-left: 0;
+    border-radius: 12px 0 0 12px;
+  }
+  .sheet .adat button:last-child {
+    border-radius: 0 12px 12px 0;
   }
   .sheet[open] {
     animation: rise 0.3s ease-out;
@@ -1246,17 +1576,9 @@
     background: rgb(67 18 15 / 0.35);
   }
   .sheet h2 {
-    font-size: 2.3rem;
+    font-size: 2.1rem;
+    line-height: 1;
     color: #b3262b;
-  }
-  .pindah {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.6rem;
-  }
-  .pindah .go {
-    padding-inline: 1.1rem;
   }
   /* Kartu pamit di depan gerbang yang sudah tertutup (gerbangnya z-index 50). */
   .pamit {
@@ -1296,23 +1618,46 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
   }
   .places button {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    gap: 0.5rem;
     width: 100%;
     min-height: 46px;
-    padding: 0 0.4rem;
+    padding: 0 0.5rem;
     border: 0;
-    border-bottom: 1px solid #d9b98a;
-    background: none;
+    border-radius: 12px;
+    background: #f8e2b8;
     color: inherit;
-    font: inherit;
+    font: 500 0.95rem/1.15 var(--body);
+    text-align: left;
     cursor: pointer;
   }
-  .places small {
-    color: #8a4a2b;
+  .places button:hover {
+    background: #f4d596;
+  }
+  /* Cap kecil: lingkaran kosong, lalu terisi dan bercentang setelah tempatnya dibuka. */
+  .places svg {
+    flex: none;
+    fill: none;
+    stroke: #b98a5a;
+    stroke-width: 2;
+  }
+  .places path {
+    stroke: none;
+  }
+  .places .on circle {
+    fill: #b3262b;
+    stroke: #b3262b;
+  }
+  .places .on path {
+    stroke: #fff3d9;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 </style>

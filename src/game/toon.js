@@ -37,9 +37,12 @@ export function coarse(build) {
     detail = 1
   }
 }
+const bulatan = new Map() // bola seukuran cukup dihitung sekali
 export function ball(r, c, x, y, z) {
   const n = sides(r, 26)
-  return mesh(new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7)), c, x, y, z)
+  const key = `${r}/${n}`
+  if (!bulatan.has(key)) bulatan.set(key, new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7)))
+  return mesh(bulatan.get(key), c, x, y, z)
 }
 export const box = (w, h, d, c, x, y, z) =>
   mesh(new RoundedBoxGeometry(w, h, d, 1, Math.min(0.1, Math.min(w, h, d) * 0.3)), c, x, y, z)
@@ -63,6 +66,16 @@ export function outlined(m, thick = 0.018) {
   hull.position.set(center.x * (1 - hull.scale.x), center.y * (1 - hull.scale.y), center.z * (1 - hull.scale.z))
   m.add(hull)
   return m
+}
+
+// Kelompok yang isinya baru dibangun saat pertama kali ditampilkan, untuk benda milik adat yang belum dipilih.
+export function nanti(bangun) {
+  const g = new THREE.Group()
+  g.userData.bangun = () => {
+    delete g.userData.bangun
+    g.add(...[bangun()].flat())
+  }
+  return g
 }
 
 export function canvasTexture(w, h, draw) {
@@ -90,9 +103,12 @@ export function textTexture(w, h, draw) {
     t.needsUpdate = true
   }
   written.push(t.userData.redraw)
+  if (siap) t.userData.redraw() // dibangun belakangan, hurufnya sudah ada
   return t
 }
+let siap = false
 export async function rewrite() {
+  siap = true
   for (const draw of written) {
     draw()
     await new Promise((next) => setTimeout(next, 30))
@@ -143,33 +159,115 @@ function paint(m) {
   return painted.get(key)
 }
 
-export function merge(group) {
+// Bahan untuk badan bertulang dan untuk benda berulang disalin tersendiri: bila dipakai bersama benda biasa,
+// kartu grafis berganti program tiap kali berpindah benda.
+const salinan = { tulang: new Map(), ulang: new Map() }
+export function khusus(jenis, material) {
+  const list = salinan[jenis]
+  if (!list.has(material)) {
+    const copy = material.clone()
+    copy.onBeforeCompile = material.onBeforeCompile
+    list.set(material, copy)
+  }
+  return list.get(material)
+}
+
+// Semua kain, kulit, dan mata tokoh memakai satu bahan: tiap corak menempati satu petak pada satu gambar besar,
+// dan petak pertama putih untuk warna polos. Dengan begitu satu tokoh cukup sekali gambar.
+const KOLOM = 8
+const BARIS = 4
+const PETAK = 256
+let lembar
+let baju
+const petak = new Map()
+function badanSatu(m) {
+  if (m.transparent || m.side !== THREE.FrontSide) return null
+  if (!lembar) {
+    lembar = canvasTexture(KOLOM * PETAK, BARIS * PETAK, (g) => {
+      g.fillStyle = '#fff'
+      g.fillRect(0, 0, PETAK, PETAK)
+    })
+    baju = new THREE.MeshToonMaterial({ vertexColors: true, map: lembar, gradientMap: steps })
+    petak.set(null, 0)
+  }
+  const map = m.map ?? null
+  if (!petak.has(map)) {
+    const n = petak.size
+    if (n === KOLOM * BARIS) return null // lembar penuh: digambar tersendiri seperti biasa
+    petak.set(map, n)
+    lembar.image.getContext('2d').drawImage(map.image, (n % KOLOM) * PETAK, Math.floor(n / KOLOM) * PETAK, PETAK, PETAK)
+    lembar.needsUpdate = true
+  }
+  return baju
+}
+function pindahPetak(geo, map) {
+  const n = petak.get(map ?? null)
+  const uv = geo.attributes.uv
+  const tepi = 0.012 // supaya petak tetangga tidak merembes
+  const muat = (v) => tepi + Math.min(1, Math.max(0, v)) * (1 - 2 * tepi)
+  for (let i = 0; i < uv.count; i++) {
+    const u = map ? muat(uv.getX(i)) : 0.5
+    const v = map ? muat(uv.getY(i)) : 0.5
+    uv.setXY(i, ((n % KOLOM) + u) / KOLOM, 1 - (Math.floor(n / KOLOM) + 1 - v) / BARIS)
+  }
+}
+
+// Dengan `tulang` (kelompok yang bergerak sendiri: kepala, lengan, kaki), semuanya tetap satu benda
+// dan kartu grafis yang menggerakkan tiap bagiannya. `bola` = [tinggi tengah, jari-jari], untuk memeriksa apakah ia tampak di layar.
+export function merge(group, tulang, bola) {
   group.updateMatrixWorld(true)
+  const letak = new THREE.Matrix4()
   const buckets = new Map()
   group.traverse((o) => {
     if (!o.isMesh) return
-    const material = paint(o.material)
+    const satu = tulang && badanSatu(o.material)
+    const material = satu || (tulang ? khusus('tulang', paint(o.material)) : paint(o.material))
     const key = `${material.uuid}${o.castShadow}${o.receiveShadow}`
     if (!buckets.has(key)) buckets.set(key, { o, material, geos: [] })
     const geo = new THREE.BufferGeometry().copy(o.geometry) // clone() membangun bentuk bawaannya dulu, lalu membuangnya
     // Titik dipakai bersama antar sisi, jadi HP menghitung jauh lebih sedikit titik.
-    if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()])
+    const { count } = geo.attributes.position
+    if (!geo.index) geo.setIndex(new THREE.BufferAttribute(new Uint16Array(count).map((_, i) => i), 1))
     if (!geo.attributes.sway) {
-      const { count } = geo.attributes.position
       const weight = o.userData.sway ?? o.parent?.userData.sway // garis tepi mengikuti bendanya
       const at = geo.attributes.position
-      geo.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(count).map((_, i) => (weight ? Math.max(0, weight(at.getX(i), at.getY(i), at.getZ(i))) : 0)), 1))
+      geo.setAttribute('sway', new THREE.BufferAttribute(weight ? new Float32Array(count).map((_, i) => Math.max(0, weight(at.getX(i), at.getY(i), at.getZ(i)))) : new Float32Array(count), 1))
     }
-    if (material !== o.material) {
-      const n = geo.attributes.position.count
+    if (satu) pindahPetak(geo, o.material.map)
+    if (material.vertexColors && !geo.attributes.color) {
       const { r, g, b } = o.material.color
-      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [r, g, b][i % 3]), 3))
+      const warna = new Float32Array(count * 3)
+      for (let i = 0; i < warna.length; i += 3) {
+        warna[i] = r
+        warna[i + 1] = g
+        warna[i + 2] = b
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(warna, 3))
     }
-    buckets.get(key).geos.push(geo.applyMatrix4(o.matrixWorld))
+    if (tulang) {
+      let bone = o.parent
+      while (!tulang.includes(bone)) bone = bone.parent
+      const nomor = new Uint8Array(count * 4)
+      const bobot = new Uint8Array(count * 4)
+      for (let i = 0; i < nomor.length; i += 4) {
+        nomor[i] = tulang.indexOf(bone)
+        bobot[i] = 255
+      }
+      geo.setAttribute('skinIndex', new THREE.BufferAttribute(nomor, 4))
+      geo.setAttribute('skinWeight', new THREE.BufferAttribute(bobot, 4, true))
+      letak.copy(bone.matrixWorld).invert().multiply(o.matrixWorld)
+    }
+    buckets.get(key).geos.push(geo.applyMatrix4(tulang ? letak : o.matrixWorld))
   })
   const out = new THREE.Group()
+  const rangka = tulang && new THREE.Skeleton(tulang, tulang.map(() => new THREE.Matrix4()))
   for (const { o, material, geos } of buckets.values()) {
-    const m = new THREE.Mesh(mergeGeometries(geos), material)
+    const m = tulang ? new THREE.SkinnedMesh(mergeGeometries(geos), material) : new THREE.Mesh(mergeGeometries(geos), material)
+    if (tulang) {
+      m.bind(rangka, new THREE.Matrix4())
+      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, bola[0], 0), bola[1])
+    }
+    m.matrixAutoUpdate = false // letaknya di dalam kelompok tidak pernah berubah
     m.castShadow = o.castShadow
     m.receiveShadow = o.receiveShadow
     out.add(m)

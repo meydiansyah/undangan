@@ -1,5 +1,7 @@
 // Karakter berkepala besar. Semua dibuat di kode, tanpa berkas model.
+import { tari, halus } from './tari.js'
 import * as THREE from 'three'
+import { rambutRiski, hijabNia, kumis } from './mempelai.js'
 import { mesh, mat, ball, cyl, cone, capsule, lathe, outlined, merge, steps, hoop } from './toon.js'
 
 const GOLD = 0xf6c453
@@ -11,15 +13,17 @@ const EYE = basic(0x2a150e)
 const GLINT = basic(0xffffff)
 const LIP = basic(0xb4493c)
 
-// Mempelai di pelaminan, satu pasang untuk tiap adat.
+// Mempelai di pelaminan, satu pasang untuk tiap adat. Bajunya baju adat, wajahnya mengikuti foto mereka.
+const NIA = { hijab: true, girl: true, salam: true, kulit: 0xf9d2b2, bibir: 0xc4505a, alis: 0.013 }
+const RISKI = { kumis: true, salam: true, kulit: 0xe9b48a, bibir: 0xa8604c, alis: 0.022 }
 export const COUPLES = {
   minang: {
-    bride: { body: '#c21f30', skirt: '#7d1220', sash: GOLD, hat: 'suntiang', girl: true, salam: true, extras: ['kalung'] },
-    groom: { body: '#c21f30', legs: 0x5a1216, sash: GOLD, hat: 'saluak', salam: true, wrap: '#8a1a24', extras: ['kalung', 'keris'] },
+    bride: { ...NIA, body: '#c21f30', skirt: '#7d1220', sash: GOLD, hat: 'suntiang', extras: ['kalung'] },
+    groom: { ...RISKI, body: '#c21f30', legs: 0x5a1216, sash: GOLD, hat: 'saluak', wrap: '#8a1a24', extras: ['kalung', 'keris'] },
   },
   jawa: {
-    bride: { body: '#2b2026', skirt: '#6b3f1f', batik: true, sash: GOLD, hat: 'paes', girl: true, salam: true, extras: ['kalung', 'tibo'] },
-    groom: { body: '#2b2026', skirt: '#6b3f1f', batik: true, sash: GOLD, hat: 'kuluk', salam: true, extras: ['melati', 'kerisBelakang'] },
+    bride: { ...NIA, body: '#2b2026', skirt: '#6b3f1f', batik: true, sash: GOLD, hat: 'paes', extras: ['kalung', 'tibo'] },
+    groom: { ...RISKI, body: '#2b2026', skirt: '#6b3f1f', batik: true, sash: GOLD, hat: 'kuluk', extras: ['melati', 'kerisBelakang'] },
   },
 }
 
@@ -96,23 +100,14 @@ export function batik(base) {
   return cloths.get(key)
 }
 
-// Rona pipi yang memudar di tepinya.
-let blushMat
-function blush() {
-  if (!blushMat) {
-    const c = document.createElement('canvas')
-    c.width = c.height = 64
-    const g = c.getContext('2d')
-    const fade = g.createRadialGradient(32, 32, 2, 32, 32, 32)
-    fade.addColorStop(0, 'rgba(236,108,96,0.75)')
-    fade.addColorStop(1, 'rgba(236,108,96,0)')
-    g.fillStyle = fade
-    g.fillRect(0, 0, 64, 64)
-    const map = new THREE.CanvasTexture(c)
-    map.colorSpace = THREE.SRGBColorSpace
-    blushMat = basic(0xffffff, { map, transparent: true, depthWrite: false })
-  }
-  return blushMat
+// Rona pipi: merah muda di tengah, memudar ke warna kulit di tepinya.
+function blush(warna) {
+  const geo = new THREE.CircleGeometry(1, 16).scale(0.11, 0.085, 1)
+  const kulit = new THREE.Color(warna)
+  const rona = new THREE.Color(0xec6c60).lerp(kulit, 0.3)
+  const { count } = geo.attributes.position
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => (i ? kulit : rona).toArray()).flat()), 3))
+  return geo
 }
 
 // Lengkung tipis untuk alis, mulut, dan kumis.
@@ -228,7 +223,7 @@ function suntiang() {
   return merge(g) // seratusan lempeng digabung supaya ringan
 }
 
-function hat(type) {
+function hat(type, spec) {
   const g = new THREE.Group()
   if (type === 'rambut') g.add(hair(HAIR))
   else if (type === 'destar') {
@@ -258,7 +253,7 @@ function hat(type) {
     g.add(ball(0.05, GOLD, 0.56, 0.22, 0.2))
   } else if (type === 'saluak') {
     // Saluak marapulai: lilitan songket dengan lipatan berdiri di depan.
-    g.add(hair(HAIR))
+    g.add(rambutRiski())
     g.add(outlined(lathe([[0.59, 0.25], [0.61, 0.38], [0.6, 0.5], [0.42, 0.6], [0.001, 0.63]], songket('#c21f30'))))
     const band = hoop(0.595, 0.045, GOLD, 0, 0.28, 0)
     band.rotation.x = Math.PI / 2
@@ -272,7 +267,7 @@ function hat(type) {
     g.add(ball(0.08, 0xd9303f, 0, 0.42, 0.6))
   } else if (type === 'kuluk') {
     // Kuluk kanigaran: mahkota tinggi hitam emas, dengan sumping di atas telinga.
-    g.add(hair(HAIR))
+    g.add(rambutRiski())
     g.add(outlined(lathe([[0.55, 0.27], [0.56, 0.36], [0.46, 0.84], [0.4, 0.9], [0.001, 0.92]], songket('#2b2026'))))
     for (const [r, y] of [[0.56, 0.31], [0.465, 0.84]]) {
       const band = hoop(r, 0.035, GOLD, 0, y, 0)
@@ -287,8 +282,11 @@ function hat(type) {
   } else {
     // Kerudung membungkus kepala lalu jatuh ke bahu.
     const cloth = songket({ suntiang: '#b01e30', paes: '#f1dfba', kerudung: '#6fa79a' }[type] ?? '#a82a48')
-    g.add(mesh(new THREE.SphereGeometry(0.61, 24, 12, 0, Math.PI * 2, 0, 0.98), cloth))
-    g.add(mesh(new THREE.SphereGeometry(0.607, 24, 12, Math.PI * 0.91, Math.PI * 1.18, 0.85, 1.55), cloth))
+    if (spec.hijab) g.add(...hijabNia(cloth))
+    else {
+      g.add(mesh(new THREE.SphereGeometry(0.61, 24, 12, 0, Math.PI * 2, 0, 0.98), cloth))
+      g.add(mesh(new THREE.SphereGeometry(0.607, 24, 12, Math.PI * 0.91, Math.PI * 1.18, 0.85, 1.55), cloth))
+    }
     const drape = outlined(lathe([[0.56, -0.66], [0.5, -0.5], [0.42, -0.28], [0.34, -0.12]], cloth))
     drape.scale.z = 0.72
     drape.position.z = -0.14
@@ -358,15 +356,27 @@ function face(spec) {
     if (spec.girl) eye.add(curve([[0.05 * s, 0.085, 0.02], [0.12 * s, 0.12, 0.005]], 0.012, EYE))
     g.add(eye)
     eyes.push(eye)
-    g.add(curve([onFace(0.11 * s, 0.14, 0.012), onFace(0.2 * s, 0.17, 0.012), onFace(0.29 * s, 0.135, 0.012)], 0.016, mat(HAIR)))
-    const cheek = mesh(new THREE.PlaneGeometry(0.22, 0.17), blush(), ...onFace(0.33 * s, -0.19, 0.014))
+    g.add(curve([onFace(0.11 * s, 0.14, 0.012), onFace(0.2 * s, 0.17, 0.012), onFace(0.29 * s, 0.135, 0.012)], spec.alis ?? 0.016, mat(HAIR)))
+    const cheek = mesh(blush(spec.kulit ?? SKIN), SKIN, ...onFace(0.33 * s, -0.19, 0.014))
     cheek.lookAt(cheek.position.clone().multiplyScalar(2))
     g.add(cheek)
   }
   const nose = ball(0.04, 0xeeac85, ...onFace(0, -0.11, 0.004))
   nose.scale.z = 0.7
   g.add(nose)
-  g.add(curve([onFace(-0.1, -0.21, 0.012), onFace(0, -0.265, 0.014), onFace(0.1, -0.21, 0.012)], 0.019, LIP))
+  if (spec.bibir) {
+    // Senyum lebar yang memperlihatkan gigi.
+    const bibir = new THREE.Shape()
+    bibir.moveTo(-0.135, 0.03)
+    bibir.quadraticCurveTo(0, -0.012, 0.135, 0.03)
+    bibir.quadraticCurveTo(0, -0.15, -0.135, 0.03)
+    const gigi = new THREE.Mesh(new THREE.ShapeGeometry(bibir, 8), GLINT)
+    gigi.position.set(...onFace(0, -0.24, 0.022))
+    gigi.rotation.x = 0.42
+    g.add(gigi, curve([onFace(-0.14, -0.21, 0.014), onFace(0, -0.253, 0.02), onFace(0.14, -0.21, 0.014)], 0.01, mat(spec.bibir)))
+    g.add(curve([onFace(-0.14, -0.21, 0.014), onFace(-0.08, -0.29, 0.02), onFace(0, -0.318, 0.022), onFace(0.08, -0.29, 0.02), onFace(0.14, -0.21, 0.014)], 0.013, mat(spec.bibir)))
+  } else g.add(curve([onFace(-0.1, -0.21, 0.012), onFace(0, -0.265, 0.014), onFace(0.1, -0.21, 0.012)], 0.019, LIP))
+  if (spec.kumis) g.add(...kumis(curve, onFace))
   return { g, eyes }
 }
 
@@ -410,15 +420,85 @@ function adorn(rig, extras) {
 }
 
 const shade = new THREE.MeshBasicMaterial({ color: 0x2f4a1e, transparent: true, opacity: 0.3, depthWrite: false })
+// Bayangan bulat semua tokoh digambar sekaligus.
+const bulat = []
+export function bayanganTokoh(scene) {
+  const MOST = 40
+  bulat.length = 0
+  const inst = new THREE.InstancedMesh(new THREE.CircleGeometry(0.62, 20).rotateX(-Math.PI / 2), shade, MOST)
+  inst.frustumCulled = false
+  scene.add(inst)
+  return () => {
+    let n = 0
+    for (const b of bulat) {
+      let o = b
+      while (o && o.visible) o = o.parent
+      if (o || n === MOST) continue // ia atau kelompoknya sedang disembunyikan
+      b.updateWorldMatrix(true, false)
+      inst.setMatrixAt(n++, b.matrixWorld)
+    }
+    inst.count = n
+    inst.instanceMatrix.needsUpdate = true
+  }
+}
 
-// Gerak tari: tangan terbuka berayun bergantian. k = 0 diam, 1 menari penuh.
-export function sway(person, w, k) {
-  person.userData.arms.forEach((arm, i) => {
+// Menari pada fase w. Dipanggil setelah walk(). k = 0 diam, 1 menari penuh; sisi -1 = gerak cermin.
+export function sway(person, w, k, gaya, sisi = 1) {
+  const { rig, head, arms, legs, blob } = person.userData
+  const u = person.userData
+  const goal = tari(gaya, w)
+  // Sikapnya mengejar sasaran, jadi pindah gerak di tengah jalan pun tetap luwes.
+  u.pose ??= [...goal.pose, 0]
+  const pose = u.pose
+  goal.pose.forEach((v, n) => (pose[n] += (v - pose[n]) * 0.25))
+  pose[16] += Math.atan2(Math.sin(goal.spin - pose[16]), Math.cos(goal.spin - pose[16])) * 0.25
+  // Putaran penuh dihitung kembali dari nol, supaya badan tidak berputar balik saat tariannya usai.
+  if (k > 0.97) pose[16] = Math.atan2(Math.sin(pose[16]), Math.cos(pose[16]))
+  const spin = pose[16]
+  const [kiri, kiriMaju, kanan, kananMaju, kakiKiri, kakiKanan, buka, x, y, putar, miring, bungkuk, angguk, toleh, telengan, geser] = pose
+  const lengan = [[kiri, kiriMaju], [kanan, kananMaju]]
+  const kaki = [kakiKiri, kakiKanan]
+  for (const i of [0, 1]) {
     const s = i ? 1 : -1
-    arm.rotation.x += (-0.45 + Math.sin(w + i * Math.PI) * 0.55 - arm.rotation.x) * k
-    arm.rotation.z += (s * (1.35 + Math.sin(w * 0.5 + i) * 0.45) - arm.rotation.z) * k
-  })
-  person.userData.lean = Math.sin(w) * 0.07 * k
+    const n = sisi > 0 ? i : 1 - i
+    arms[i].rotation.x += (lengan[n][1] - arms[i].rotation.x) * k
+    arms[i].rotation.z += (s * lengan[n][0] - arms[i].rotation.z) * k
+    legs[i].rotation.x += (kaki[n] - legs[i].rotation.x) * k
+    legs[i].rotation.z = s * buka * k
+  }
+  rig.position.x = blob.position.x = x * sisi * k
+  rig.position.y += y * k
+  rig.rotation.x += bungkuk * k
+  rig.rotation.y = (putar + spin) * sisi * k
+  rig.rotation.z += miring * sisi * k
+  head.rotation.set(angguk * k, toleh * sisi * k, head.rotation.z + telengan * sisi * k)
+  head.position.x = geser * sisi * k
+}
+
+// Tangan kanan meraih sebuah titik di depan badan (satuan badan). Lengannya memanjang sedikit supaya sampai.
+export function raih(person, x, y, z, k) {
+  const arm = person.userData.arms[0]
+  const dx = x + 0.31
+  const dy = y - 1.12
+  const len = Math.hypot(dx, dy, z)
+  arm.rotation.x += (-Math.atan2(z, -dy) - arm.rotation.x) * k
+  arm.rotation.z += (Math.asin(dx / len) - arm.rotation.z) * k
+  arm.scale.y = 1 + (len / 0.47 - 1) * k
+}
+
+// Satu sisi jabat tangan pada detik t: tangan bertemu di tengah, digoyang, lalu ditaruh di dada sambil menunduk.
+export const LAMA_SALAMAN = 3.3
+export function berjabat(person, gap, t) {
+  const antara = (a, b) => halus(Math.min(1, Math.max(0, (t - a) / (b - a))))
+  const size = person.scale.y
+  const dada = antara(1.9, 2.25)
+  const goyang = Math.sin(Math.max(0, t - 0.45) * 13) * 0.07 * (1 - dada)
+  const campur = (a, b) => a + (b - a) * dada
+  const k = antara(0, 0.4) * (1 - antara(2.9, LAMA_SALAMAN))
+  raih(person, campur(0, -0.04), campur((0.95 + goyang) / size, 1), campur(gap / 2 / size, 0.4), k)
+  const { rig, head } = person.userData
+  rig.rotation.x += 0.13 * dada * k
+  head.rotation.x += 0.18 * dada * k
 }
 
 // Tinggi sekitar 2.3 satuan, menghadap +z. walk() menggerakkan kaki, tangan, dan kedipan.
@@ -438,6 +518,7 @@ export function makePerson(spec) {
     return pivot
   })
 
+  const kulit = spec.kulit ?? SKIN
   const cloth = spec.print ? batik(spec.body) : songket(spec.body)
   const lower = spec.batik ? batik(spec.skirt) : spec.skirt && songket(spec.skirt)
   // Sampiang: songket pendek yang dililitkan di atas celana.
@@ -467,7 +548,7 @@ export function makePerson(spec) {
     pivot.add(outlined(lathe([[0.001, -0.4], [0.125, -0.38], [0.11, -0.2], [0.085, 0], [0.001, 0.06]], cloth)))
     const cuff = hoop(0.105, 0.028, GOLD, 0, -0.37, 0)
     cuff.rotation.x = Math.PI / 2
-    const hand = outlined(ball(0.105, SKIN, 0, -0.47, 0))
+    const hand = outlined(ball(0.105, kulit, 0, -0.47, 0))
     hand.scale.set(0.9, 1.1, 0.9)
     pivot.add(cuff, hand)
     rig.add(pivot)
@@ -476,39 +557,36 @@ export function makePerson(spec) {
 
   const head = new THREE.Group()
   head.position.y = 1.76
-  const skull = outlined(ball(R, SKIN, 0, 0, 0))
+  const skull = outlined(ball(R, kulit, 0, 0, 0))
   const { g: features, eyes } = face(spec)
-  head.add(skull, features, hat(spec.hat))
-  if (!spec.girl) for (const s of [-1, 1]) head.add(outlined(ball(0.11, SKIN, 0.55 * s, -0.05, 0)))
+  head.add(skull, features, hat(spec.hat, spec))
+  if (!spec.girl) for (const s of [-1, 1]) head.add(outlined(ball(0.11, kulit, 0.55 * s, -0.05, 0)))
   rig.add(head)
 
-  // Bagian yang tidak bergerak sendiri digabung supaya ringan digambar.
-  const bake = (group, keep = []) => {
-    const rest = new THREE.Group()
-    rest.add(...group.children.filter((c) => !keep.includes(c)))
-    group.add(merge(rest))
-  }
-  if (spec.lite) bake(head) // wajah pendukung tidak perlu berkedip
-  else {
-    eyes.forEach((e) => bake(e))
-    bake(features, eyes)
-    bake(head, [features])
-  }
-  for (const part of [...legs, ...arms]) bake(part)
-  bake(rig, [...legs, ...arms, head])
-  // Bayangan bulat di tanah; bayangan sungguhan hanya untuk benda diam.
-  root.traverse((o) => (o.castShadow = false))
-  const blob = mesh(new THREE.CircleGeometry(0.62, 20), shade, 0, 0.05, 0)
-  blob.rotation.x = -Math.PI / 2
+  // Seluruh badan digabung per bahan. Wajah pendukung tidak perlu berkedip.
+  root.traverse((o) => (o.castShadow = false)) // bayangan sungguhan hanya untuk benda diam
+  const tulang = [rig, head, ...legs, ...arms, ...(spec.lite ? [] : eyes)]
+  const badan = merge(rig, tulang, [1.5, 2.6])
+  const lama = []
+  rig.traverse((o) => o.isMesh && lama.push(o))
+  lama.forEach((o) => o.removeFromParent())
+  root.add(badan)
+  // Bayangan bulat di tanah.
+  const blob = new THREE.Object3D()
+  blob.position.y = 0.05
   root.add(blob)
-  Object.assign(root.userData, { rig, arms, blob, lean: 0, lift: 0, squash: 0 })
+  bulat.push(blob)
+  Object.assign(root.userData, { rig, head, legs, arms, blob, lean: 0, lift: 0, squash: 0 })
   root.userData.greet = spec.salam ? 1 : 0 // 1 = salam, kedua tangan bertemu di depan dada
 
   // phase bertambah saat berjalan; amount 0 = diam.
   root.userData.walk = (phase, amount, time = 0) => {
     const s = Math.sin(phase) * 0.75 * amount
-    legs[0].rotation.x = s
-    legs[1].rotation.x = -s
+    // Sikap tari terakhir dihapus dulu.
+    legs[0].rotation.set(s, 0, 0)
+    legs[1].rotation.set(-s, 0, 0)
+    rig.position.x = blob.position.x = rig.rotation.y = head.position.x = 0
+    arms[0].scale.y = 1
     const hello = root.userData.greet
     const rest = (-1.2 - Math.sin(time * 1.4) * 0.05) * hello
     const swing = s * 0.9 * (1 - hello)
@@ -519,7 +597,7 @@ export function makePerson(spec) {
     rig.rotation.z = Math.sin(phase) * 0.04 * amount + lean
     rig.scale.set(1 - squash * 0.5, 1 + squash, 1 - squash * 0.5) // memipih saat mendarat, memanjang saat melompat
     rig.rotation.x = 0.07 * amount // sedikit condong saat melangkah
-    head.rotation.z = Math.sin(time * 1.1) * 0.035 * (1 - amount)
+    head.rotation.set(0, 0, Math.sin(time * 1.1) * 0.035 * (1 - amount))
     const blink = time % 3.6 > 3.46 ? 0.12 : 1
     eyes[0].scale.y = eyes[1].scale.y = blink
   }

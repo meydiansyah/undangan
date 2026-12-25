@@ -17,7 +17,7 @@ export function naskah(id, i, guest) {
     return [['judul', 'Hari Bahagia'], ['raksasa', `${events.akad.date} · ${events.resepsi.date}`], ['besar', events.akad.month], ...(left ? [['isi', `${left} hari lagi`]] : [])]
   }
   if (id === 'ayat') return [['arab', verse.arab], ['isi', verse.id.replaceAll('\u00ad', '')], ['tebal', verse.source]]
-  if (id === 'kisah') return [...(i ? [] : [['judul', story.title]]), ['isi', story.paragraphs[i]]]
+  if (id === 'kisah') return [['judul', ['2021', 'Bertemu lagi', '2024'][i]], ['isi', story.paragraphs[i]]]
   if (id === 'galeri') return [['isi', i ? gallery[i - 1].alt : 'Ketuk foto untuk melihat lebih dekat.']]
   if (id === 'lokasi') return [['isi', events.place]]
   if (id === 'hadiah') {
@@ -59,12 +59,21 @@ export function tulis(g, w, h, blocks) {
       g.restore()
     }
   }
+  // Lebar tulisan sebanding dengan ukurannya, jadi cukup diukur sekali untuk semua percobaan ukuran.
+  const lebar = new Map()
+  const ukur = (gaya, text) => {
+    const key = gaya + text
+    if (!lebar.has(key)) {
+      g.font = GAYA[gaya][3](GAYA[gaya][0])
+      lebar.set(key, g.measureText(text).width)
+    }
+    return lebar.get(key)
+  }
   const lay = (k) => {
     const lines = []
     let y = 0
     blocks.forEach(([gaya, text], n) => {
       const [size, lead, color, font] = GAYA[gaya]
-      g.font = font(size * k)
       if (n) y += 18 * k
       let line = ''
       const push = () => {
@@ -73,7 +82,7 @@ export function tulis(g, w, h, blocks) {
       }
       for (const word of text.split(' ')) {
         const longer = line ? `${line} ${word}` : word
-        if (line && g.measureText(longer).width > w - 84) {
+        if (line && ukur(gaya, longer) * k > w - 84) {
           push()
           line = word
         } else line = longer
